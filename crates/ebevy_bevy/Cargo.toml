@@ -1,0 +1,20 @@
+[package]
+name = "ebevy_bevy"
+description = "Bevy 0.20 plugin, schedule bridge, bindings and declarative builder for the ebevy embedded UI runtime."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_app = { workspace = true }
+bevy_ecs = { workspace = true }
+bevy_input = { workspace = true }
+bevy_platform = { workspace = true }
+ebevy_core = { workspace = true }
+ebevy_render = { workspace = true }
+ebevy_widgets = { workspace = true }
+
+[dev-dependencies]
+bevy_math = { workspace = true }
+ebevy_shared_view = { workspace = true }

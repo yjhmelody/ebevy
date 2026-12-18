@@ -19,7 +19,7 @@ UiTree (layouts + widget data)
 ```
 
 - **`Ui`（widgets crate）**：遍历树、决定每条 command、按 damage 区域组织绘制；
-- **`embedded_ui_render`**：命令定义、光栅化、像素目标、Surface 契约；
+- **`ebevy_render`**：命令定义、光栅化、像素目标、Surface 契约；
 - **Surface**：只负责接收物理像素区域并呈送；不理解 widget。
 
 ### 1.1 当前 v0 的绘制语义
@@ -87,7 +87,7 @@ UiTree (layouts + widget data)
 
 ### 1.5 Surface 与 DMA
 
-详见 [01-contracts §F](01-contracts.md) 和 [surface.rs](../../crates/embedded_ui_render/src/surface.rs)。
+详见 [01-contracts §F](01-contracts.md) 和 [surface.rs](../../crates/ebevy_render/src/surface.rs)。
 
 - 当前 `Surface` 是**同步**的：`begin` 成功 → `flush(region, PixelWindow)` → `end`；
   `flush`/`end` 失败调用 `abort`。`begin` 本身失败说明事务尚未开始，Runtime 不调用 `abort`，
@@ -186,7 +186,7 @@ UiTree (layouts + widget data)
 - macOS arm64 host，Rust 1.100.1；测试通过 `cargo test`。
 - `riscv32imac-unknown-none-elf` 仅做了 `cargo check`：core（含/不含 Taffy）、render、widgets。
   这是编译证据，不是运行时、内存或实板证据。
-- 示例 `examples/dashboard` 是 host 软件渲染，无窗口、无 Surface 生产驱动；输出 PPM 并用
+- 示例 `examples/ebevy_dashboard` 是 host 软件渲染，无窗口、无 Surface 生产驱动；输出 PPM 并用
   FNV-1a 哈希固定初始帧。
 - **没有** ESP32-S3 代码、没有 SPI/LCD 驱动、没有 DMA、没有实板或 RTOS 验证。
 
@@ -215,7 +215,7 @@ UiTree (layouts + widget data)
 - `RenderStats { layout_ran, damage, flushed_regions, flushed_bytes }`；
 - 测试 `RecordingSurface` 记录 region、宽度/高度、每行像素拷贝。
 
-当前测试边界（详见 [STATUS](../STATUS.md) 和 [incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs)）：
+当前测试边界（详见 [STATUS](../STATUS.md) 和 [incremental.rs](../../crates/ebevy_widgets/tests/incremental.rs)）：
 
 - core 单元测试（树代际/容量/cycle、布局、测量、隐藏、几何、damage 合并）；
 - render 单元测试（格式 roundtrip、window row、clip、bitmap text、alpha）；

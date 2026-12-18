@@ -33,7 +33,7 @@
 | 层次 | 面向谁 | 提供什么 |
 | --- | --- | --- |
 | **Embedded UI Core** | 嵌入式开发者、平台适配者 | `no_std + alloc` 的保留式 UI Runtime：树、布局、绑定、脏区、输入/焦点、绘制命令、Surface/Renderer 契约；不依赖 Bevy |
-| **Bevy GUI** | Bevy 应用开发者 | `bevy_embedded_ui` 插件、与 Bevy ECS/App/Input/Time 的薄适配、声明式易用 API、桌面/模拟预览 |
+| **Bevy GUI** | Bevy 应用开发者 | `ebevy_bevy` 插件、与 Bevy ECS/App/Input/Time 的薄适配、声明式易用 API、桌面/模拟预览 |
 
 Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时前提。
 
@@ -150,7 +150,7 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 | FR-08 | `needs_redraw` / Persistent vs Transient 语义 | P0 | 内容丢失或 Transient 有 damage → 全屏重绘；无 damage 的帧不 flush。0003 |
 | FR-09 | 软件渲染：填充、描边、文本、clip；物理像素格式 | P0 | RGB565 / RGB565Swapped / RGB888 / RGBA8888；bitmap 文本。0002 |
 | FR-10 | 文本 v0：单行 ASCII 位图测量与光栅 | P0 | 8x8 cell、整数倍 scale；无整形、wrap、CJK。0002 |
-| FR-11 | Bevy 集成：Plugin、Schedule 驱动、Resource/状态适配 | P1 | `bevy_embedded_ui` 是唯一的 Bevy 依赖入口；共享 core 不依赖 Bevy。0004 |
+| FR-11 | Bevy 集成：Plugin、Schedule 驱动、Resource/状态适配 | P1 | `ebevy_bevy` 是唯一的 Bevy 依赖入口；共享 core 不依赖 Bevy。0004 |
 | FR-12 | 声明式 builder + ECS 句柄 API | P1 | 常规应用不手写大量 Entity/Component；同时保留 ECS 可控路径。0004 |
 | FR-13 | 绑定/响应式更新（最小 revision 机制） | P1 | 值不变不失效；变更门控；不引入通用 Computed/Effect 图作为 v0 前提。0003–0004 |
 | FR-14 | 输入、命中、焦点、基本交互 | P1 | 输入队列有界；先 ensure_layout 再 hit-test；按钮 press/release；Tab 顺序。0005 |
@@ -174,7 +174,7 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 
 | 编号 | 需求 |
 | --- | --- |
-| NFR-01 | `embedded_ui_core`、`embedded_ui_render` 是 `#![no_std]` + alloc；不依赖 `std`、Bevy、`bevy_ui`、`bevy_render`、`wgpu`、线程或 OS 服务 |
+| NFR-01 | `ebevy_core`、`ebevy_render` 是 `#![no_std]` + alloc；不依赖 `std`、Bevy、`bevy_ui`、`bevy_render`、`wgpu`、线程或 OS 服务 |
 | NFR-02 | 依赖方向单向：core ← render ← widgets ← bevy 集成；Core 必须能在没有 Bevy 的环境单独工作 |
 | NFR-03 | 任何可无限增长的数据要有明确容量与错误；不能静默丢 damage、吞错误或靠 OOM/panic 结束 |
 | NFR-04 | 默认单线程、外部驱动。UI Runtime 不拥有主循环；没有事件/定时器/失效时不做工作 |
@@ -241,7 +241,7 @@ app.add_observer(|event: On<UiActionEvent>, mut clicks: ResMut<Clicks>| { /* ...
 | 0001 | 契约与可行性 | 决策记录、workspace、core 基础、Taffy no_std 适配 |
 | 0002 | CPU 垂直切片 | 软件渲染、基本 widget、快照与 golden |
 | 0003 | 增量运行时 | layout/paint 失效、damage、Surface 事务、重试语义；**已完成（本切片）** |
-| 0004 | Bevy 集成 + 声明式 API | `bevy_embedded_ui` 插件、调度、句柄、builder |
+| 0004 | Bevy 集成 + 声明式 API | `ebevy_bevy` 插件、调度、句柄、builder |
 | 0005 | 输入 / 焦点 / 交互 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
 | 0006 | 嵌入式加固 / 首板 | 全套预算、ESP32-S3 模拟、实板 gate |
 | 之后 | 文本、更多 widget、主题、动画、a11y… | 独立 plan，不阻塞 v0 |
@@ -279,7 +279,7 @@ app.add_observer(|event: On<UiActionEvent>, mut clicks: ResMut<Clicks>| { /* ...
 | **Presenter / Target** | 当前实现中的 `FrameBuffer` 绘制目标和由 Runtime 控制的 `render` 流程 |
 | **Binding** | 应用状态到 UI 属性的声明式关联，带 revision/相等门控 |
 | **Host** / **mcu-sim** | 主机预览端 / 用嵌入式参数但运行在主机上的模拟显示端 |
-| **Bevy 集成层** | `bevy_embedded_ui`：插件、调度、句柄、输入/时间适配；不产生第二套 ECS |
+| **Bevy 集成层** | `ebevy_bevy`：插件、调度、句柄、输入/时间适配；不产生第二套 ECS |
 
 ---
 
@@ -288,4 +288,4 @@ app.add_observer(|event: On<UiActionEvent>, mut clicks: ResMut<Clicks>| { /* ...
 - 2026-12-18：初版。根据已接受的调研报告与决策记录 0001 建立产品边界、v0 目标、FR/NFR 与验收原则；与当前 0001–0002 实现、0003 进行中的状态保持一致。
 - 2026-12-18：0003 完成其清单（绑定/revision、v0 clip 规则、结构与溢出测试、`UiLimits` 归属决定），状态同步为 0001–0003 完成；未实现的预算与 clip 能力在 [STATUS](STATUS.md) 明确列出。
 - 2026-12-18：0004 完成其清单（Bevy 0.20.1 adapter、SystemSet 顺序、Changed 绑定、UiNodeRef 生命周期、UiBuilder/app.ui、action 路径、共享 view + desktop/mcu-sim 宿主与 parity 测试），状态同步为 0001–0004 完成；输入/focus 与预算/实板仍分别属于 0005/0006，详见 [STATUS](STATUS.md)。
-- 2026-12-18：0005 完成其清单（`UiEvent`/有界队列/`UiLimits::max_events`、ensure_layout 前置 hit-test、pointer capture、焦点与 Tab/方向键/Enter/Space、`Click`/`ValueChanged`、Button 状态与 Slider、`bevy_input` 适配（`UiSet::Input`）、`examples/interactive` 21 步 headless 示例与 RGB888/RGB565 parity、headless 测试），状态同步为 0001–0005 完成；预算/实板仍属于 0006，输入范围（无 CJK/IME、无手势/多点、无显式 tab index、无 a11y、无窗口光标集成）在 [STATUS](STATUS.md) 明确列出。
+- 2026-12-18：0005 完成其清单（`UiEvent`/有界队列/`UiLimits::max_events`、ensure_layout 前置 hit-test、pointer capture、焦点与 Tab/方向键/Enter/Space、`Click`/`ValueChanged`、Button 状态与 Slider、`bevy_input` 适配（`UiSet::Input`）、`examples/ebevy_interactive` 21 步 headless 示例与 RGB888/RGB565 parity、headless 测试），状态同步为 0001–0005 完成；预算/实板仍属于 0006，输入范围（无 CJK/IME、无手势/多点、无显式 tab index、无 a11y、无窗口光标集成）在 [STATUS](STATUS.md) 明确列出。

@@ -1,0 +1,17 @@
+[package]
+name = "ebevy_interactive"
+description = "Headless scripted interactive settings demo for the ebevy input, focus and slider runtime."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+ebevy_dashboard = { path = "../ebevy_dashboard" }
+ebevy_core = { workspace = true }
+ebevy_render = { workspace = true }
+ebevy_widgets = { workspace = true }
+ebevy_shared_view = { workspace = true }
+
+[dev-dependencies]
+ebevy_mcu_sim = { workspace = true }

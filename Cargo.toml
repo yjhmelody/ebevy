@@ -1,14 +1,14 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/embedded_ui_core",
-    "crates/embedded_ui_render",
-    "crates/embedded_ui_widgets",
-    "crates/bevy_embedded_ui",
-    "examples/shared-view",
-    "examples/dashboard",
-    "examples/mcu-sim",
-    "examples/interactive",
+    "crates/ebevy_core",
+    "crates/ebevy_render",
+    "crates/ebevy_widgets",
+    "crates/ebevy_bevy",
+    "examples/ebevy_shared_view",
+    "examples/ebevy_dashboard",
+    "examples/ebevy_mcu_sim",
+    "examples/ebevy_interactive",
 ]
 
 [workspace.package]
@@ -20,13 +20,13 @@ publish = false
 [workspace.dependencies]
 taffy = { version = "0.14.0", default-features = false, features = ["alloc", "taffy_tree", "flexbox"] }
 font8x8 = { version = "0.3.1", default-features = false, features = ["unicode"] }
-embedded_ui_core = { path = "crates/embedded_ui_core" }
-embedded_ui_render = { path = "crates/embedded_ui_render" }
-embedded_ui_widgets = { path = "crates/embedded_ui_widgets" }
+ebevy_core = { path = "crates/ebevy_core" }
+ebevy_render = { path = "crates/ebevy_render" }
+ebevy_widgets = { path = "crates/ebevy_widgets" }
 bevy_app = { version = "=0.20.1", default-features = false }
 bevy_ecs = { version = "=0.20.1", default-features = false }
 bevy_input = { version = "=0.20.1", default-features = false, features = ["keyboard", "mouse", "touch"] }
 bevy_math = { version = "=0.20.1", default-features = false, features = ["std"] }
 bevy_platform = { version = "=0.20.1", default-features = false, features = ["alloc"] }
-shared_view = { path = "examples/shared-view" }
-mcu_sim = { path = "examples/mcu-sim" }
+ebevy_shared_view = { path = "examples/ebevy_shared_view" }
+ebevy_mcu_sim = { path = "examples/ebevy_mcu_sim" }

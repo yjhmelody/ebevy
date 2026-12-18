@@ -12,7 +12,7 @@ updated: "2026-12-18"
 
 在写渲染或 Bevy 集成之前，验证路线的三个关键前提：
 
-1. `embedded_ui_core` 可以在 `no_std + alloc` 下工作，且不依赖 Bevy/GPU/std；
+1. `ebevy_core` 可以在 `no_std + alloc` 下工作，且不依赖 Bevy/GPU/std；
 2. Taffy 0.14 可以作为布局实现并编译到裸机 target，同时不把 Taffy 类型泄漏到公共 API；
 3. 六个契约（Widget Tree、Binding、Layout、Dirty Tracking、Renderer、Surface）能写成不依赖
    第二套 ECS 的稳定边界。
@@ -27,8 +27,8 @@ updated: "2026-12-18"
 - [x] 完成 vut / mirui 调研，记录可借鉴机制与边界（[研究报告](../research/bevy-embedded-ui-research-and-design.md)）。
 - [x] 形成并接受 [决策记录 0001](../decisions/0001-v0-direction.md)：独立 UiTree + Bevy 应用层、
   `no_std + alloc`、Taffy 0.14、软件渲染优先、ESP32-S3 首目标、ASCII 文本 v0。
-- [x] 建立 workspace 与依赖方向：`embedded_ui_core` → `embedded_ui_render` → `embedded_ui_widgets`；
-  `bevy_embedded_ui` 留到 0004，不在 core 依赖中出现。
+- [x] 建立 workspace 与依赖方向：`ebevy_core` → `ebevy_render` → `ebevy_widgets`；
+  `ebevy_bevy` 留到 0004，不在 core 依赖中出现。
 - [x] 写 core 基础：代际 `NodeId`、`UiTree<D>`、`LayoutStyle`、逻辑/物理几何、
   `DirtyRegions<N>`、容量错误。
 - [x] 实现 Taffy 0.14 适配（`taffy-layout` 可选 feature）：row/column、padding、gap、
@@ -39,9 +39,9 @@ updated: "2026-12-18"
 
 ## 退出条件
 
-- [x] `cargo test -p embedded_ui_core` 通过（树代际/容量/cycle、布局 padding/gap/测量/隐藏、
+- [x] `cargo test -p ebevy_core` 通过（树代际/容量/cycle、布局 padding/gap/测量/隐藏、
   几何取整、damage 合并）。
-- [x] `cargo check -p embedded_ui_core --no-default-features --target riscv32imac-unknown-none-elf`
+- [x] `cargo check -p ebevy_core --no-default-features --target riscv32imac-unknown-none-elf`
       与带 `taffy-layout` 的同一 target 检查通过。
 - [x] core 的依赖只有可选 Taffy + `alloc`；没有 Bevy / `bevy_ui` / `wgpu` / `std` / 线程。
 - [x] 公开布局 API 是本项目的 `LayoutStyle` / `Dimension`，不是 Taffy 类型。
@@ -51,9 +51,9 @@ updated: "2026-12-18"
 ## 验证命令
 
 ```bash
-cargo test -p embedded_ui_core
-cargo check -p embedded_ui_core --no-default-features --target riscv32imac-unknown-none-elf
-cargo check -p embedded_ui_core --target riscv32imac-unknown-none-elf
+cargo test -p ebevy_core
+cargo check -p ebevy_core --no-default-features --target riscv32imac-unknown-none-elf
+cargo check -p ebevy_core --target riscv32imac-unknown-none-elf
 ```
 
 > 本计划是回溯补录的：0001 的实现与 0002 的第一片一起提交，证据以当前仓库内测试/命令为准。
@@ -61,8 +61,8 @@ cargo check -p embedded_ui_core --target riscv32imac-unknown-none-elf
 
 ## 证据与工件
 
-- [core tree](../../crates/embedded_ui_core/src/tree.rs)、[style](../../crates/embedded_ui_core/src/style.rs)、
-  [layout](../../crates/embedded_ui_core/src/layout.rs)、[damage](../../crates/embedded_ui_core/src/damage.rs)；
+- [core tree](../../crates/ebevy_core/src/tree.rs)、[style](../../crates/ebevy_core/src/style.rs)、
+  [layout](../../crates/ebevy_core/src/layout.rs)、[damage](../../crates/ebevy_core/src/damage.rs)；
 - 测试与命令见上；当前 `just check` 覆盖 fmt/clippy/test/no_std 检查。
 
 ## 不在本计划

@@ -16,7 +16,7 @@ updated: "2026-12-18"
 
 ## 目标
 
-在 0003 的增量 Runtime 上增加 `bevy_embedded_ui`：
+在 0003 的增量 Runtime 上增加 `ebevy_bevy`：
 
 - 把 `Ui`、目标缓冲和 Surface 接进 Bevy `App` / `World`；
 - 用命名 SystemSet 固定「用户状态更新 → 绑定 → 布局 → 绘制 → present」的顺序；
@@ -34,12 +34,12 @@ updated: "2026-12-18"
 
 ### A. crate 与依赖边界
 
-- [x] 创建 `crates/bevy_embedded_ui`，Cargo.toml 固定 Bevy 0.20.1，只引入本阶段必需的
+- [x] 创建 `crates/ebevy_bevy`，Cargo.toml 固定 Bevy 0.20.1，只引入本阶段必需的
       `bevy_app` / `bevy_ecs`（`default-features = false`）；不默认引入
       `bevy_ui` / `bevy_render` / `bevy_winit` / `wgpu`。`bevy_input` / `bevy_time` 本阶段
       不需要，未加入。
-- [x] 依赖图中，`bevy_embedded_ui` 是唯一依赖 Bevy 的 crate；`embedded_ui_core` /
-      `embedded_ui_render` / `embedded_ui_widgets` 未新增 Bevy 依赖；`shared_view` 与两个
+- [x] 依赖图中，`ebevy_bevy` 是唯一依赖 Bevy 的 crate；`ebevy_core` /
+      `ebevy_render` / `ebevy_widgets` 未新增 Bevy 依赖；`ebevy_shared_view` 与两个
       plain host 也不依赖 Bevy。
 - [x] 在 README/STATUS 记录 Bevy 版本、features 与升级策略；增加依赖边界检查
       （`just deps`，基于 `cargo tree`，并进入 `just check`）。
@@ -60,7 +60,7 @@ updated: "2026-12-18"
       Surface 错误以 `UiStatus::last = Some(PresentOutcome::Failed(..))` +
       有界 `UiStatus::errors()` 报告。
 - [x] 无窗口的 Bevy `App::update()` 测试可以构建 UI、布局、软件渲染并断言 flush 结果
-      （`tests/pipeline.rs`、`tests/shared_view.rs`）。
+      （`tests/pipeline.rs`、`tests/ebevy_shared_view.rs`）。
 - [x] 不用 `bevy_ui`、不用 `bevy_render` 作为软件路径的依赖或实现。
 
 ### C. 绑定桥与句柄
@@ -88,40 +88,40 @@ updated: "2026-12-18"
 
 - [x] builder（普通 Rust 函数/closures）：`root`、`column`、`row`、`container`、`panel`、
       `text`、`heading`、`muted`、`button`、`button_with_action`；返回 `NodeId`；不引入
-      proc-macro DSL。builder 在 `embedded_ui_widgets::UiBuilder`（host 无关）。
+      proc-macro DSL。builder 在 `ebevy_widgets::UiBuilder`（host 无关）。
 - [x] `app.ui(|| ...)` 入口（`AppUiExt::ui`）：在调用线程构建一棵树并返回 closure 的结果
       （句柄）；错误返回 `UiBridgeError`，失败时回滚本次创建的新 root / 失败子树。
 - [x] Core 的语义 action 队列（`UiAction::Click(NodeId)`，固定容量 16）与每节点不透明
       `ActionId`；Bevy 适配层在 Actions 阶段 drain，写成 `UiActionMessage`（`MessageReader`）
       并立即 trigger `UiActionEvent`（`On<UiActionEvent>` observer）；widget 核心不存闭包。
 - [x] 至少一个 headless Bevy 示例/测试展示「用户改 Resource → 绑定 → 局部重绘」
-      （`tests/shared_view.rs`：action → observer → Resource → Changed<Resource> → 局部
+      （`tests/ebevy_shared_view.rs`：action → observer → Resource → Changed<Resource> → 局部
       damage；`tests/pipeline.rs` 的资源/组件绑定用例）；完整输入/焦点交互留给 0005。
 
 ### E. 共享 view 与两个宿主
 
-- [x] 共享 view 提炼到 `examples/shared-view`（`shared_view::dashboard_view`），只依赖
-      core/render/widgets；`dashboard` 与 `mcu_sim` 只选择 Surface/目标/显示方式，不复制 view。
-- [x] 一个 host 预览：`examples/dashboard` 软件渲染到 headless 快照（`SnapshotSurface`
+- [x] 共享 view 提炼到 `examples/ebevy_shared_view`（`ebevy_shared_view::dashboard_view`），只依赖
+      core/render/widgets；`ebevy_dashboard` 与 `ebevy_mcu_sim` 只选择 Surface/目标/显示方式，不复制 view。
+- [x] 一个 host 预览：`examples/ebevy_dashboard` 软件渲染到 headless 快照（`SnapshotSurface`
       复制提交像素，输出 PPM）；不打开窗口。
-- [x] 一个最小 mcu-sim 宿主：`examples/mcu-sim`，240×240 RGB565 目标与
+- [x] 一个最小 mcu-sim 宿主：`examples/ebevy_mcu_sim`，240×240 RGB565 目标与
       `Rgb565Surface`（按窗口 flush 到模拟屏幕，输出 PPM + 原始 RGB565）；budget/DMA/实板
       留到 0006。
 - [x] 相同 viewport/scale 下，同一 view 在两种宿主上逻辑 bounds、像素和 damage 计划一致；
-      自动比对测试 `examples/dashboard/tests/host_parity.rs`：bounds 与 damage/flush 计划
+      自动比对测试 `examples/ebevy_dashboard/tests/host_parity.rs`：bounds 与 damage/flush 计划
       完全相同，RGB565 像素 = RGB888 像素按 5-6-5 量化（唯一合法差异是像素编码）。
 
 ### F. 文档与验证
 
 - [x] crate README（`#![doc = include_str!("../README.md")]`）、示例与 Bevy 版本说明；
-      `shared_view` / `mcu_sim` / `dashboard` 也有 README。
+      `ebevy_shared_view` / `ebevy_mcu_sim` / `ebevy_dashboard` 也有 README。
 - [x] `just check` 加入 0004 的新测试（workspace `cargo test`）、`deps` 边界检查与
-      `shared_view` 的 riscv32 no_std 编译检查；`just demo` / `just mcu-demo` 可复现两个宿主。
+      `ebevy_shared_view` 的 riscv32 no_std 编译检查；`just demo` / `just mcu-demo` 可复现两个宿主。
 - [x] 在 `docs/architecture/02-bevy-integration.md` 的「未决问题」中得到实现答案并回写。
 
 ## 退出条件
 
-- [x] `bevy_embedded_ui` 能以最小 Bevy features 构建；依赖检查证明共享 crate 无 Bevy
+- [x] `ebevy_bevy` 能以最小 Bevy features 构建；依赖检查证明共享 crate 无 Bevy
       （`just deps`：shared/hosts 无 Bevy；adapter 树无 `bevy_ui` / `bevy_render` /
       `bevy_winit` / `wgpu` / `naga`）。
 - [x] `App::update()` 驱动的 headless 测试能完成 UI 构建 → 布局 → 绘制 → Surface flush → ack
@@ -137,7 +137,7 @@ updated: "2026-12-18"
       语义，测试断言仅此一次且无额外发生）。
 - [x] 同一 view 在 desktop host 与 mcu-sim 宿主使用同一套 builder；相同 viewport/scale 下
       布局与像素一致（差异来自 Surface 编码并有测试）：
-      `desktop_and_mcu_sim_agree_on_bounds_damage_and_quantized_pixels`。
+      `desktop_and_ebevy_mcu_sim_agree_on_bounds_damage_and_quantized_pixels`。
 - [x] 没有 `bevy_ui`/`bevy_render`/wgpu 进入嵌入式路径；Core 依旧可脱离 Bevy 编译/测试
       （`just check` 的 no_std 目标检查与 workspace 测试）。
 - [x] `just check` 通过，STATUS 更新并把 0004 标为 complete；未满足项在 STATUS 的
@@ -148,12 +148,12 @@ updated: "2026-12-18"
 
 ```bash
 cargo test --workspace
-cargo tree -p bevy_embedded_ui -e normal --depth 1
+cargo tree -p ebevy_bevy -e normal --depth 1
 just check          # fmt-check + clippy + workspace tests + no_std target checks + deps
 just deps           # 依赖边界守卫（cargo tree）
 just demo           # desktop 320x240 headless snapshot -> target/ebevy/dashboard/*.ppm
 just mcu-demo       # mcu-sim 240x240 RGB565 -> target/ebevy/mcu-sim/*.ppm + *.rgb565
-cargo test -p dashboard --test host_parity
+cargo test -p ebevy_dashboard --test host_parity
 ```
 
 ## 明确的非目标
@@ -165,7 +165,7 @@ cargo test -p dashboard --test host_parity
 - 不做内存预算测量、ESP32-S3 实板、DMA。
 - 不为了 Bevy 方便把 UI 树改成 ECS Component，也不 fork mirui。
 - **Bevy 层只做 host**（std crate）；把 Bevy/`bevy_app` 放上裸机是 0006+ 的独立事项。
-  `bevy_embedded_ui` 不在 riscv32 上编译；`embedded_ui_core`/`render`/`widgets`/`shared_view`
+  `ebevy_bevy` 不在 riscv32 上编译；`ebevy_core`/`render`/`widgets`/`ebevy_shared_view`
   的 riscv32 检查是 compile check，不是运行结果。
 
 ## 实现中落定的设计点
@@ -176,7 +176,7 @@ cargo test -p dashboard --test host_parity
   Present → Ack` 显式 chain。Actions 在 Update 之前执行，所以 observer 对 Resource 的修改
   在同一帧被 Bind 看到；`UiSet::Input` 留空给 0005。`UiSet::Ack` 在 Present 之后，damage
   实际在 `present_painted` 的 `Surface::end` 成功时确认。
-- **builder 入口**：builder 位于 `embedded_ui_widgets::UiBuilder`；`AppUiExt::ui(|ui| ->
+- **builder 入口**：builder 位于 `ebevy_widgets::UiBuilder`；`AppUiExt::ui(|ui| ->
   Result<R, UiError>) -> Result<R, UiBridgeError>` 直接借用 `Ui` resource 构建并返回 closure
   的 `R`（宿主可返回句柄结构）。`app.ui` 失败时，若调用前没有 root，则移除本次创建的新 root
   （builder 自身也会回滚失败的 children 子树）。
@@ -206,31 +206,31 @@ cargo test -p dashboard --test host_parity
 
 ## 实现证据（2026-12-18）
 
-- `crates/bevy_embedded_ui`：plugin/schedule/资源（`plugin.rs`）、非 Send Surface
+- `crates/ebevy_bevy`：plugin/schedule/资源（`plugin.rs`）、非 Send Surface
   （`surface.rs`）、binding 适配（`binding.rs`）、句柄（`handle.rs`）、action 路径
   （`action.rs`）、`AppUiExt`（`ext.rs`）、状态/错误（`status.rs`）、README。
 - 测试（`cargo test --workspace` 全部通过）：
-  - `crates/bevy_embedded_ui/tests/pipeline.rs`（14）：headless build→layout→paint→present→ack、
+  - `crates/ebevy_bevy/tests/pipeline.rs`（14）：headless build→layout→paint→present→ack、
     空闲帧、fill-only、同值、文本 paint-only/measure relayout、只求值变化源、缺 surface/
     mismatch deferred 路径、begin/flush/end 失败重试、needs_redraw+Transient、Send surface
     构造器、build 回滚、类型化错误、layout failure 不绘制/不提交、SystemSet 顺序。
-  - `crates/bevy_embedded_ui/tests/bindings.rs`（12）：资源/组件绑定、值相等门控、源移除（含同帧重插保留绑定）、首帧后动态注册绑定、
+  - `crates/ebevy_bevy/tests/bindings.rs`（12）：资源/组件绑定、值相等门控、源移除（含同帧重插保留绑定）、首帧后动态注册绑定、
     节点删除后的 stale binding、注册错误（wrong widget/缺源/容量）、unbind、有界错误日志。
-  - `crates/bevy_embedded_ui/tests/handles.rs`（7）：spawn link、despawn/移除组件无 UI 副作用、
+  - `crates/ebevy_bevy/tests/handles.rs`（7）：spawn link、despawn/移除组件无 UI 副作用、
     节点删除清理 stale link（不 despawn、无额外 damage）、stale id 类型化错误、动作 purge。
-  - `crates/bevy_embedded_ui/tests/actions.rs`（9）：observer event + buffered message、tag、
+  - `crates/ebevy_bevy/tests/actions.rs`（9）：observer event + buffered message、tag、
     FIFO/重复、observer 改 state 同帧进 Bind、observer 再 enqueue 下一帧、队列上限、stale
     action、set_action/clear_action。
-  - `crates/bevy_embedded_ui/tests/shared_view.rs`（1）：共享 view 在 headless Bevy 中
+  - `crates/ebevy_bevy/tests/ebevy_shared_view.rs`（1）：共享 view 在 headless Bevy 中
     action → observer → Resource → 局部重绘。
-  - `crates/embedded_ui_widgets/tests/{builder,actions,split_present}.rs`：builder 结构/
+  - `crates/ebevy_widgets/tests/{builder,actions,split_present}.rs`：builder 结构/
     回滚/错误、action 队列/标签生命周期、`begin_paint`+`present_painted` 语义。
-  - `examples/shared-view/tests/view.rs`（3）：240×240/320×240 不溢出、初始值、root guard。
-  - `examples/dashboard/tests/host_parity.rs`（1）：desktop vs mcu-sim 的 bounds、damage、
+  - `examples/ebevy_shared_view/tests/view.rs`（3）：240×240/320×240 不溢出、初始值、root guard。
+  - `examples/ebevy_dashboard/tests/host_parity.rs`（1）：desktop vs mcu-sim 的 bounds、damage、
     flush 计划与量化像素。
 - `just check`：fmt-check、clippy（`-D warnings`）、workspace tests、riscv32 no_std 检查
-  （core 无默认/默认 feature、render、widgets、shared_view）、`just deps` 全部通过。
+  （core 无默认/默认 feature、render、widgets、ebevy_shared_view）、`just deps` 全部通过。
 - `just demo` / `just mcu-demo` 产出 PPM / RGB565 快照（见 README）。
-- 依赖边界：`cargo tree -p bevy_embedded_ui -e normal --depth 1` 仅
+- 依赖边界：`cargo tree -p ebevy_bevy -e normal --depth 1` 仅
   `bevy_app`、`bevy_ecs` + 共享 crate；完整树无 `bevy_ui`/`bevy_render`/`bevy_winit`/
   `wgpu`/`naga`/`bevy_text`/`bevy_sprite`/`bevy_asset`/`bevy_window`（`just deps`）。

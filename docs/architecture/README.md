@@ -15,15 +15,15 @@
         Bevy Resource / Component / Observer / Schedule
                           │
                           ▼
-              bevy_embedded_ui（0004，host-only）
+              ebevy_bevy（0004，host-only）
          Plugin · Schedule · UiHandle 桥 · 输入/时间适配
                           │
                           ▼
-               embedded_ui_widgets
+               ebevy_widgets
           builder / widget 状态 / Ui 运行时编排
                     │              │
                     ▼              ▼
-       embedded_ui_core      embedded_ui_render
+       ebevy_core      ebevy_render
     tree · layout · damage    DrawCommand · software raster
     binding · input/focus     FrameBuffer · Surface 契约
                     │              │
@@ -38,25 +38,25 @@
 **依赖方向固定为**：
 
 ```text
-embedded_ui_core ← embedded_ui_render ← embedded_ui_widgets ← bevy_embedded_ui
+ebevy_core ← ebevy_render ← ebevy_widgets ← ebevy_bevy
 ```
 
-`embedded_ui_core` 与 `embedded_ui_render` 是 `#![no_std]` + `alloc`；不得依赖 Bevy、
-`bevy_ui`、`bevy_render`、`wgpu`、`std`、线程或操作系统服务。`embedded_ui_widgets`
-也是 `no_std + alloc` 并使用前两者。只有 `bevy_embedded_ui` 和示例宿主允许使用 `std`/Bevy。
+`ebevy_core` 与 `ebevy_render` 是 `#![no_std]` + `alloc`；不得依赖 Bevy、
+`bevy_ui`、`bevy_render`、`wgpu`、`std`、线程或操作系统服务。`ebevy_widgets`
+也是 `no_std + alloc` 并使用前两者。只有 `ebevy_bevy` 和示例宿主允许使用 `std`/Bevy。
 
 ### 1.1 当前 crate 状态（2026-12-18）
 
 | crate | 状态 | 职责 |
 | --- | --- | --- |
-| `embedded_ui_core` | 已实现（0001–0003；0005 加 `LogicalPoint`/`contains`） | 代际 `NodeId` 保留树、`LayoutStyle`、Taffy 0.14 适配、`DirtyRegions<N>`、逻辑/物理几何 |
-| `embedded_ui_render` | 已实现（0002–0003） | `DrawCommand`、软件光栅器、`FrameBuffer`、像素格式、`Surface` 契约、`PixelWindow` |
-| `embedded_ui_widgets` | 已实现（0002–0005） | `Ui` 编排、Container/Text/Button/Slider、增量 damage、revision 绑定、结构 add/remove/reparent、`RenderStats`、`Theme`、0005 的输入/队列/hit-test/capture/focus/键盘导航与交互视觉 |
-| `bevy_embedded_ui` | 已实现（0004–0005，host-only） | Bevy 0.20.1 插件、Schedule 桥、`Changed<T>` 绑定、句柄、语义 action 路径、声明式 API 入口；0005 的 `bevy_input` 适配器（`UiSet::Input`、`UiPointerState`）；无窗口/时间适配 |
-| `examples/shared-view` | 已实现（0004–0005） | host 无关的共享 dashboard view 与 settings view（仅 builder）；desktop / mcu-sim / headless Bevy / interactive 共用 |
-| `examples/dashboard` | 已实现（0002；0004 改为共享 view 的 desktop 快照宿主） | RGB888 headless snapshot，输出 PPM 与统计；`host_parity` 对比 mcu-sim |
-| `examples/mcu-sim` | 已实现（0004） | 240×240 RGB565 模拟屏宿主，输出 PPM + 原始 RGB565 |
-| `examples/interactive` | 已实现（0005） | 320×240 headless 设置面板脚本演示：pointer/key 事件、focus、Slider、PPM 快照、damage/flush/layout stats；RGB888 vs RGB565 parity |
+| `ebevy_core` | 已实现（0001–0003；0005 加 `LogicalPoint`/`contains`） | 代际 `NodeId` 保留树、`LayoutStyle`、Taffy 0.14 适配、`DirtyRegions<N>`、逻辑/物理几何 |
+| `ebevy_render` | 已实现（0002–0003） | `DrawCommand`、软件光栅器、`FrameBuffer`、像素格式、`Surface` 契约、`PixelWindow` |
+| `ebevy_widgets` | 已实现（0002–0005） | `Ui` 编排、Container/Text/Button/Slider、增量 damage、revision 绑定、结构 add/remove/reparent、`RenderStats`、`Theme`、0005 的输入/队列/hit-test/capture/focus/键盘导航与交互视觉 |
+| `ebevy_bevy` | 已实现（0004–0005，host-only） | Bevy 0.20.1 插件、Schedule 桥、`Changed<T>` 绑定、句柄、语义 action 路径、声明式 API 入口；0005 的 `bevy_input` 适配器（`UiSet::Input`、`UiPointerState`）；无窗口/时间适配 |
+| `examples/ebevy_shared_view` | 已实现（0004–0005） | host 无关的共享 dashboard view 与 settings view（仅 builder）；desktop / mcu-sim / headless Bevy / interactive 共用 |
+| `examples/ebevy_dashboard` | 已实现（0002；0004 改为共享 view 的 desktop 快照宿主） | RGB888 headless snapshot，输出 PPM 与统计；`host_parity` 对比 mcu-sim |
+| `examples/ebevy_mcu_sim` | 已实现（0004） | 240×240 RGB565 模拟屏宿主，输出 PPM + 原始 RGB565 |
+| `examples/ebevy_interactive` | 已实现（0005） | 320×240 headless 设置面板脚本演示：pointer/key 事件、focus、Slider、PPM 快照、damage/flush/layout stats；RGB888 vs RGB565 parity |
 
 0003、0004、0005 已完成各自清单；0006 尚未实现。未验证项与后续上限归属写在 [STATUS](../STATUS.md)；
 本目录描述的是**规范及其当前实现程度**，不把计划当现状。
@@ -66,7 +66,7 @@ embedded_ui_core ← embedded_ui_render ← embedded_ui_widgets ← bevy_embedde
 | 数据 | 所有者 | 说明 |
 | --- | --- | --- |
 | 业务状态（传感器值、配置、计数、路由） | **Bevy** Resource / Component | 使用 ECS 的 `Changed<T>`、Observer、序列化与调度 |
-| UI 树结构、样式、测量输入、布局后矩形 | **UiRuntime**（`embedded_ui_core`） | 密集、要求稳定 ID、频繁结构变化；不放进 ECS archetype |
+| UI 树结构、样式、测量输入、布局后矩形 | **UiRuntime**（`ebevy_core`） | 密集、要求稳定 ID、频繁结构变化；不放进 ECS archetype |
 | 绑定描述、源 revision、上次求值 | **UiRuntime** 的绑定表 | UI 语义，不等于 ECS change detection |
 | Invalidation、Damage、待确认的 flush | **UiRuntime** | 渲染状态，不属于某一个 widget |
 | 焦点、pointer capture、事件队列、hover/pressed、Slider 值 | **UiRuntime**（`input`/`focus` 模块 + `Ui` 字段） | 平台无关的交互语义；固定大小的 `Option` 状态，无第二套 ECS |

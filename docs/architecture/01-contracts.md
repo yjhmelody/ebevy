@@ -19,7 +19,7 @@
 写成可执行的规则，并标注当前实现（见 [STATUS](../STATUS.md)）。
 
 > 命名说明：`NodeId`、`UiTree`、`LayoutStyle`、`DirtyRegions`、`DrawCommand`、`Surface` 是当前
-> 代码里的名字；`BindingId` 已在 0003 的 `embedded_ui_widgets::binding` 实现（只覆盖 text/fill）。
+> 代码里的名字；`BindingId` 已在 0003 的 `ebevy_widgets::binding` 实现（只覆盖 text/fill）。
 > `ReactiveModel` 只是规范里的语义名，v0 没有通用响应式图。
 
 ---
@@ -48,9 +48,9 @@
 
 ### 当前实现
 
-- [tree.rs](../../crates/embedded_ui_core/src/tree.rs)：`UiTree<D>`、`NodeId`、`Node<D>`、
+- [tree.rs](../../crates/ebevy_core/src/tree.rs)：`UiTree<D>`、`NodeId`、`Node<D>`、
   `LayoutChange`、`TreeError`、`append_child`、`remove_subtree` 等。
-- [style.rs](../../crates/embedded_ui_core/src/style.rs)：`LayoutStyle` 的 v0 子集。
+- [style.rs](../../crates/ebevy_core/src/style.rs)：`LayoutStyle` 的 v0 子集。
 - 通过 `data_mut` 修改数据后，由 `Ui` 的 setter 负责 `set_measured_size`/`mark_paint_dirty`。
 - 结构 API（widgets 层）：`Ui::remove_subtree` 删除叶或整棵子树（全屏重绘、释放相关绑定、旧
   id 失效）；`Ui::reparent` 移动已有子树（旧/新 bounds damage + 被移动子树 paint 失效，
@@ -101,7 +101,7 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
 `BindingId`，`update_text`/`update_fill(binding, revision, value)` 先按 revision 门控，再按值
 相等门控，变化时走同一套 `set_text`/`set_fill` 路径；绑定不复制第二份属性存储。
 
-0004 已把绑定接到 Bevy（`bevy_embedded_ui`）：应用用 `AppUiExt::bind_text_resource` /
+0004 已把绑定接到 Bevy（`ebevy_bevy`）：应用用 `AppUiExt::bind_text_resource` /
 `bind_fill_resource` / `bind_text_component` / `bind_fill_component` 声明「这段文字/填充跟随
 某个 Resource/Component」，adapter 按 source 类型注册泛型系统，用 `Res::is_changed()` 或
 `Changed<T>` 门控，只对变化源求值。ECS 的变化检测只是输入信号，值相等与布局/绘制失效仍由
@@ -113,14 +113,14 @@ Runtime 的 0003 绑定判定；声明式 builder（`UiBuilder`）返回 `NodeId
 - 已实现（0003）：`BindingId` 代际表、`BindingProperty::{Text, Fill}`、source revision 门控、
   值相等门控、`BindingUpdate::{SameRevision, Unchanged, Applied}`、`remove_binding` 代际失效，
   以及容量上限 `UiLimits.max_bindings`（默认 64）。`remove_subtree` 会释放指向被删节点的绑定，
-  `reparent` 保留绑定。测试见 [bindings.rs](../../crates/embedded_ui_widgets/tests/bindings.rs)。
-- 已实现（0004，`bevy_embedded_ui::binding`）：`Changed<Resource>`（`Option<Res<T>>` +
+  `reparent` 保留绑定。测试见 [bindings.rs](../../crates/ebevy_widgets/tests/bindings.rs)。
+- 已实现（0004，`ebevy_bevy::binding`）：`Changed<Resource>`（`Option<Res<T>>` +
   `Res::is_changed()`）与 `Changed<Component>`（`Changed<T>` + `RemovedComponents<T>`）
   适配。每种有绑定的 source 类型注册一个泛型系统，只处理该类型（component 再按 entity）的
   绑定；不每帧扫描全部绑定。注册时应用当前值一次，之后 source 移除 → `SourceRemoved`、
   目标节点被删 → `StaleBinding`、容量满 → `BindingError::Capacity`，均在 `UiStatus` 中
   类型化记录/返回，不 panic。测试见
-  [bevy binding tests](../../crates/bevy_embedded_ui/tests/bindings.rs)。
+  [bevy binding tests](../../crates/ebevy_bevy/tests/bindings.rs)。
 - 当前只绑定 text 与 fill；visibility/尺寸等属性未纳入，浮点 NaN 规则只对 fill（`Color`）与
   `&str` 相等有效，没有通用对象 revision 掩码。
 - 没有 Computed/派生缓存和异步资源等待；这些不属于 v0 承诺。
@@ -166,10 +166,10 @@ Runtime 的 0003 绑定判定；声明式 builder（`UiBuilder`）返回 `NodeId
 
 ### 当前实现
 
-- [layout.rs](../../crates/embedded_ui_core/src/layout.rs)：`compute_layout`、`LayoutError`。
+- [layout.rs](../../crates/ebevy_core/src/layout.rs)：`compute_layout`、`LayoutError`。
   每次调用收集可达节点、建 Taffy 镜像、`compute_layout_with_measure`，再分两阶段计算并写回
   bounds、记录 `LayoutChange`，成功后才清除 `layout_dirty`。
-- [geometry.rs](../../crates/embedded_ui_core/src/geometry.rs)：`LogicalRect` 与
+- [geometry.rs](../../crates/ebevy_core/src/geometry.rs)：`LogicalRect` 与
   `PhysicalRect::from_logical`。
 - 主要测试：padding/gap、测量叶子、hidden 节点零 bounds、逻辑→物理取整和裁剪、布局失败
   保留旧 bounds 与 dirty 状态（`failed_layout_keeps_previous_bounds_and_dirty_state`）。
@@ -248,11 +248,11 @@ ui.set_text(...) / set_fill(...)
 
 ### 当前实现映射
 
-- [damage.rs](../../crates/embedded_ui_core/src/damage.rs)：`DirtyRegions<N>`、容量、合并和裁剪。
-- [ui.rs](../../crates/embedded_ui_widgets/src/ui.rs)：`Ui::sync`（消费失效为 damage）、
+- [damage.rs](../../crates/ebevy_core/src/damage.rs)：`DirtyRegions<N>`、容量、合并和裁剪。
+- [ui.rs](../../crates/ebevy_widgets/src/ui.rs)：`Ui::sync`（消费失效为 damage）、
   `Ui::paint_damage`（按 damage 画；不因祖先不交区域而剪枝）、`Ui::render`（Surface 事务 +
   成功确认 + 失败保留）、`remove_subtree`/`reparent` 的结构失效。
-- 测试：[incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs) 覆盖全屏首帧、
+- 测试：[incremental.rs](../../crates/ebevy_widgets/tests/incremental.rs) 覆盖全屏首帧、
   等宽文本局部重绘、仅颜色改不布局、测量变更与兄弟移动、失败重试、`needs_redraw`、transient、
   同值写入零工作、结构 add/remove/reparent 的 damage 与像素、`DirtyRegions<8>` 经由
   `Ui::render` 的溢出覆盖、溢出子节点绘制、布局失败路径。
@@ -303,11 +303,11 @@ ui.set_text(...) / set_fill(...)
 
 ### 当前实现
 
-- [command.rs](../../crates/embedded_ui_render/src/command.rs)：`DrawCommand`、`DrawList`。
-- [raster.rs](../../crates/embedded_ui_render/src/raster.rs)：`rasterize` 与 bitmap text。
-- [target.rs](../../crates/embedded_ui_render/src/target.rs)：`FrameBuffer`、`PixelFormat`、`PixelWindow`。
-- [ui.rs](../../crates/embedded_ui_widgets/src/ui.rs)：`paint_node` 遍历树并生成命令。
-- 颜色：[color.rs](../../crates/embedded_ui_render/src/color.rs) 的 straight-alpha 混合。
+- [command.rs](../../crates/ebevy_render/src/command.rs)：`DrawCommand`、`DrawList`。
+- [raster.rs](../../crates/ebevy_render/src/raster.rs)：`rasterize` 与 bitmap text。
+- [target.rs](../../crates/ebevy_render/src/target.rs)：`FrameBuffer`、`PixelFormat`、`PixelWindow`。
+- [ui.rs](../../crates/ebevy_widgets/src/ui.rs)：`paint_node` 遍历树并生成命令。
+- 颜色：[color.rs](../../crates/ebevy_render/src/color.rs) 的 straight-alpha 混合。
 
 ### 非目标/未验证
 
@@ -356,7 +356,7 @@ trait Surface {
 
 ### 当前实现
 
-- [surface.rs](../../crates/embedded_ui_render/src/surface.rs) 定义 `Surface`、`SurfaceInfo`、
+- [surface.rs](../../crates/ebevy_render/src/surface.rs) 定义 `Surface`、`SurfaceInfo`、
   `Persistence`、`SurfaceError`。
 - `Ui::render` 是当前的 Presenter：处理 `needs_redraw`/transient → sync → begin → paint →
   flush → end → 清 damage；任一步失败都保留 damage。`begin` 失败直接返回 `UiError::Surface`，
@@ -414,8 +414,8 @@ trait Surface {
 | 溢出子节点 | 父 bounds 外的子节点仍被绘制；其 damage 与重绘正确，不被祖先剪枝 |
 | 布局失败 | `Layout(NoRoot)`；无 begin/flush/end；damage/dirty/旧 bounds 保留，可重试/重建 |
 
-当前已覆盖的测试见 [incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs) 与
-[bindings.rs](../../crates/embedded_ui_widgets/tests/bindings.rs) 以及各 crate 的单元测试；
+当前已覆盖的测试见 [incremental.rs](../../crates/ebevy_widgets/tests/incremental.rs) 与
+[bindings.rs](../../crates/ebevy_widgets/tests/bindings.rs) 以及各 crate 的单元测试；
 未验证项与后续归属列在 [STATUS](../STATUS.md) 与
 [plans/0003](../plans/0003-incremental-runtime.md)。
 
@@ -424,12 +424,12 @@ trait Surface {
 ## I. 输入、焦点与交互（0005）
 
 **职责**：把宿主归一化的输入事件变成命中、pointer capture、焦点与键盘导航，并产生语义
-action。输入语义完全属于 UI Runtime（`embedded_ui_widgets`，`no_std + alloc`），不依赖
+action。输入语义完全属于 UI Runtime（`ebevy_widgets`，`no_std + alloc`），不依赖
 Bevy、窗口库或墙钟；Bevy 只是事件来源之一（`UiSet::Input`），MCU/宿主可以直接入队。
 
 ### I.1 事件与队列
 
-- `UiEvent`（`embedded_ui_widgets::input`）：`PointerMove/PointerDown/PointerUp/
+- `UiEvent`（`ebevy_widgets::input`）：`PointerMove/PointerDown/PointerUp/
   PointerCancel/PointerLeave`（`pointer: PointerId`、`position: LogicalPoint`、
   `button: PointerButton`）、`KeyDown { key, modifiers, repeat }`、`KeyUp { key, modifiers }`。
   `LogicalPoint` 是逻辑像素（core geometry）；**宿主负责物理→逻辑换算**，运行时不会把
@@ -456,7 +456,7 @@ Bevy、窗口库或墙钟；Bevy 只是事件来源之一（`UiSet::Input`），
   一致，例如 capture 已释放）、action 不入队、返回 `Action(QueueFull)`，剩余事件留在
   队列。处理不重入、不产生新事件；输入导致的失效只标 Paint，同一帧的 `sync` 收进
   damage；空闲下一帧零工作。
-- **Bevy 适配**（仅 `bevy_embedded_ui`）：`UiSet::Input` 的 `bevy_input_to_ui` 在
+- **Bevy 适配**（仅 `ebevy_bevy`）：`UiSet::Input` 的 `bevy_input_to_ui` 在
   `bevy_input::InputSystems` 之后、`UiSet::Actions` 之前消费 `KeyboardInput`（物理
   `KeyCode` 映射；modifier 取自 `Option<Res<ButtonInput<KeyCode>>>`）、`TouchInput` 与
   左键 `MouseButtonInput`，入队并调用 `process_events`。`bevy_input` 没有绝对光标位置，
@@ -547,20 +547,20 @@ API：`Ui::hit_test(&mut self, point) -> Result<Option<NodeId>, UiError>`（先
 
 ### I.6 当前实现与测试
 
-- [input.rs](../../crates/embedded_ui_widgets/src/input.rs)：`UiEvent` 及子类型、
+- [input.rs](../../crates/ebevy_widgets/src/input.rs)：`UiEvent` 及子类型、
   `InputError`、`InputReport`、`NavigationDirection`。
-- [focus.rs](../../crates/embedded_ui_widgets/src/focus.rs)：`FocusError`、可见性/可聚焦
+- [focus.rs](../../crates/ebevy_widgets/src/focus.rs)：`FocusError`、可见性/可聚焦
   谓词、tab order、wrap、方向 gap 评分。
-- [ui.rs](../../crates/embedded_ui_widgets/src/ui.rs)：队列、`process_events`、hit-test、
+- [ui.rs](../../crates/ebevy_widgets/src/ui.rs)：队列、`process_events`、hit-test、
   capture/hover/pressed、focus 状态与 fallback、键盘处理、Slider 交互与 paint、Button/
   Slider 视觉状态。
-- [input.rs (Bevy)](../../crates/bevy_embedded_ui/src/input.rs)：`UiPointerState`、
+- [input.rs (Bevy)](../../crates/ebevy_bevy/src/input.rs)：`UiPointerState`、
   `bevy_input_to_ui`（`UiSet::Input`）。
-- [widget.rs](../../crates/embedded_ui_widgets/src/widget.rs)：`SliderSpec`/`SliderError`/
+- [widget.rs](../../crates/ebevy_widgets/src/widget.rs)：`SliderSpec`/`SliderError`/
   `SliderWidget`、`disabled`、`is_focusable`/`is_interactive`/`is_disabled`。
-- 测试：`embedded_ui_widgets/tests/{input,focus,slider}.rs`（14+5+8）、
-  `bevy_embedded_ui/tests/input.rs`（8）、`examples/interactive/tests/{demo,parity}.rs`
-  （2+1）、`examples/shared-view/tests/settings.rs`（3）。覆盖：命中/未命中/视口外、
+- 测试：`ebevy_widgets/tests/{input,focus,slider}.rs`（14+5+8）、
+  `ebevy_bevy/tests/input.rs`（8）、`examples/ebevy_interactive/tests/{demo,parity}.rs`
+  （2+1）、`examples/ebevy_shared_view/tests/settings.rs`（3）。覆盖：命中/未命中/视口外、
   capture 配对与移出取消、多 pointer 隔离、touch 别名、leave/cancel、disabled、删除/隐藏/
   fallback、溢出子控件与 paint 一致、ensure_layout 先于 hit 与布局失败保留事件、队列上限/
   合并/顺序、scale 2 逻辑坐标与物理 damage、Tab/Shift+Tab 回绕与跳过、方向导航、Enter/

@@ -271,7 +271,7 @@ mirui 的文本栈依赖 `textflow-rs`（`mirui@Cargo.toml:26`），内置默认
 | 数据 | 所有者 | 理由 |
 | --- | --- | --- |
 | 业务状态（传感器值、设备配置、计数器、路由） | **Bevy** Resource / Component | 应用模型；利用 `Changed<T>`、Observer、序列化等生态能力 |
-| UI 树结构（父子、顺序、显隐）、布局样式 | **UiRuntime**（`embedded_ui_core`） | 密集、需要稳定代际 ID、频繁结构变化；不是 ECS archetype 擅长的数据形态 |
+| UI 树结构（父子、顺序、显隐）、布局样式 | **UiRuntime**（`ebevy_core`） | 密集、需要稳定代际 ID、频繁结构变化；不是 ECS archetype 擅长的数据形态 |
 | 绑定描述、源版本号、上次求值结果 | **UiRuntime** 的绑定表 | UI 语义；不等于 ECS 的 change detection |
 | 计算后的布局框、文本测量缓存、布局缓存 | **UiRuntime** | 派生数据，由布局算法产生；ECS 不应每帧查询/重算 |
 | 失效标记、脏区集合、待确认的 flush 义务 | **UiRuntime** | 渲染状态，不属于任何单个 widget |
@@ -339,7 +339,7 @@ UiNode {
 }
 ```
 
-- **树由 core 拥有**；`embedded_ui_widgets` 用旁表按 NodeId 存文本、按钮标签、slider 值等 UI 状态，tree 本身保持通用。
+- **树由 core 拥有**；`ebevy_widgets` 用旁表按 NodeId 存文本、按钮标签、slider 值等 UI 状态，tree 本身保持通用。
 - API 必须提供：创建/插入/删除子树/重排子项/修改样式/可见性；所有修改都产生 Invalidation。删除携带后代的子树时，旧几何必须贡献 damage；旧 NodeId 因 generation 失效。
 - 约束：有限节点数、有限深度（显式错误，不 panic/不无限递归）；不依赖 ECS、不依赖 `Rc` 关系；单线程可变访问（无内部锁）。
 - 不负责：布局算法（见 C）、绘制（见 E）、把 widget 的语义显示出来（由 widgets + renderer 读取属性）。
@@ -433,15 +433,15 @@ trait Surface {
 
 ```
 crates/
-  embedded_ui_core/      # no_std + alloc：UiTree、layout(taffy feature)、binding、invalidation、damage、input/focus、runtime
-  embedded_ui_render/    # no_std：DrawCommand、clip、Renderer、Surface 契约；软件光栅化与 framebuffer 先作为模块
-  embedded_ui_widgets/   # no_std + alloc：Text/Button/Container/Slider、builder、基础主题
-  bevy_embedded_ui/      # std 默认；Bevy Plugin / Schedule / ECS 桥 / 输入适配 /（可选）桌面显示适配
+  ebevy_core/      # no_std + alloc：UiTree、layout(taffy feature)、binding、invalidation、damage、input/focus、runtime
+  ebevy_render/    # no_std：DrawCommand、clip、Renderer、Surface 契约；软件光栅化与 framebuffer 先作为模块
+  ebevy_widgets/   # no_std + alloc：Text/Button/Container/Slider、builder、基础主题
+  ebevy_bevy/      # std 默认；Bevy Plugin / Schedule / ECS 桥 / 输入适配 /（可选）桌面显示适配
 examples/
-  dashboard/             # 共享 view 代码 + desktop / mcu-sim 两个宿主
+  ebevy_dashboard/       # 共享 view 代码 + desktop / mcu-sim 两个宿主
 ```
 
-何时再拆：当出现真正的第二实现（比如另一个软件后端、DMA 专用 framebuffer、GPU 后端）时，再把 `embedded_ui_software`、`embedded_ui_framebuffer`、`embedded_ui_layout_taffy` 拆出；**如果拆出的 crate 只被一个实现使用，就先保持模块**。Core 不依赖 Bevy，是硬的依赖方向；`bevy_embedded_ui` 只是可选的上层适配。特征建议：`embedded_ui_core` 的 `std` 仅用于 host 测试/错误信息；layout 适配器 feature 化；widget 默认关闭重功能。
+何时再拆：当出现真正的第二实现（比如另一个软件后端、DMA 专用 framebuffer、GPU 后端）时，再把 `ebevy_software`、`ebevy_framebuffer`、`ebevy_layout_taffy` 拆出；**如果拆出的 crate 只被一个实现使用，就先保持模块**。Core 不依赖 Bevy，是硬的依赖方向；`ebevy_bevy` 只是可选的上层适配。特征建议：`ebevy_core` 的 `std` 仅用于 host 测试/错误信息；layout 适配器 feature 化；widget 默认关闭重功能。
 
 ### 5.6 对外 API 的初步方向
 
@@ -495,7 +495,7 @@ examples/
 | 引擎层/应用层职责不清 | 业务状态与 UI 派生状态重复、同步 | 用 §5.3 的所有权表；任何新状态先问「谁拥有、谁失效、谁释放」 |
 | 文本被低估 | 中文、整形、字形缓存、IME 是长期工程 | 单独 Text 契约与迭代；v0 只做 ASCII 位图；不在早期承诺完整文本 |
 | DMA/双缓冲 bug | 提前复用 in-flight 缓冲会导致撕裂/错像素 | v0 同步 flush；异步留 `TransferId`/完成事件设计；先写状态机测试 |
-| Bevy API 变化 | 0.20 → 后续版本经常破坏兼容 | 依赖集中在 `bevy_embedded_ui`，core 零 Bevy；锁定版本、升级单独做 |
+| Bevy API 变化 | 0.20 → 后续版本经常破坏兼容 | 依赖集中在 `ebevy_bevy`，core 零 Bevy；锁定版本、升级单独做 |
 | 过度抽象 | trait 为想象中的第二实现服务 | 先 concrete Taffy + software renderer；出现第二个实现再抽 trait/拆 crate |
 | 只用 host 数字外推 | 桌面 60fps ≠ MCU 预算 | 声明 host 与 target 的差异；真实硬件验证单独 gate；未测就标未测 |
 
@@ -508,13 +508,13 @@ examples/
 ### 0001 — 契约 + 可行性（先不追求好看）
 
 - 写定 6 个契约的 ADR 与 crate 边界；建立 workspace 与 CI 的 `fmt` / `clippy` / `test` / `no_std` 检查。
-- `embedded_ui_core` 可在 `no_std + alloc` 下构建；Taffy 0.14 适配器可构建 row/column 树并输出矩形；riscv32imac（或选定目标）`cargo check` 通过。
+- `ebevy_core` 可在 `no_std + alloc` 下构建；Taffy 0.14 适配器可构建 row/column 树并输出矩形；riscv32imac（或选定目标）`cargo check` 通过。
 - **退出条件**：host 单测覆盖节点创建/删除代际、简单布局；core 的依赖图中不出现 Bevy / bevy_ui / wgpu / std（feature gated 除外）；没有用 unsafe 才能在 target 上编译的部分（如需要，写明安全前提）。
 
 ### 0002 — 无 Bevy 的 CPU 垂直切片
 
-- `embedded_ui_render`：DrawCommand（矩形、边框、bitmap 文本）、clip、软件光栅器、RGB565/RGBA8888 目标；一个 host framebuffer surface。
-- `embedded_ui_widgets`：Container/Column、Text、Button（仅外观）三种基础 widget；Taffy 测量接入；单行 ASCII 位图字体。
+- `ebevy_render`：DrawCommand（矩形、边框、bitmap 文本）、clip、软件光栅器、RGB565/RGBA8888 目标；一个 host framebuffer surface。
+- `ebevy_widgets`：Container/Column、Text、Button（仅外观）三种基础 widget；Taffy 测量接入；单行 ASCII 位图字体。
 - **退出条件**：无窗口示例在 320×240 上输出确定性像素快照（PNG/PPM 之一）；有 golden/哈希测试；布局有单元测试；目标 target 仍能 check。没有 Bevy/wgpu 依赖进入 core 的编译。
 
 ### 0003 — 增量链路（本项目的核心价值证明）
@@ -531,7 +531,7 @@ examples/
 
 ### 0004 — Bevy 接入与声明式 API
 
-- `bevy_embedded_ui`：Plugin、资源、`SystemSet` 次序（input → bindings → layout → paint → present）、headless `bevy_app` 测试；Bevy Resource `Changed<T>` → binding 的最小适配。
+- `ebevy_bevy`：Plugin、资源、`SystemSet` 次序（input → bindings → layout → paint → present）、headless `bevy_app` 测试；Bevy Resource `Changed<T>` → binding 的最小适配。
 - 声明式 builder + 共享 view 定义；两个宿主（desktop preview、mcu-sim）读取同一份 view；不引入 `bevy_ui` 依赖进内部渲染。
 - **退出条件**：同一个 view 定义在两种 surface 上生成相同的布局与初始像素/或按相同规则产生 flush 计划；Bevy 示例能用 `App::update` 驱动；有 headless Bevy 测试；core 不依赖 bevy。
 

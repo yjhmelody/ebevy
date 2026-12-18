@@ -25,7 +25,7 @@ mirui 的 TextFlow/字体栈能力，但不照搬它的实现；不使用 `bevy_
 ### A. 文本引擎契约
 
 - [ ] 独立 `/text` 模块与 trait：`TextMeasure`、`Shape`、`RasterGlyph`、`FontProvider`；与
-      `embedded_ui_widgets` 的 Text payload 解耦，布局只依赖测量结果。
+      `ebevy_widgets` 的 Text payload 解耦，布局只依赖测量结果。
 - [ ] 文本测量输入：内容、字体、字号、字重、可用宽/高、换行策略；输出尺寸、基线、行数。
 - [ ] 明确测量缓存 key 与失效条件（内容/字体/字号/语言）；文本修改只影响相关缓存。
 - [ ] 文本布局失败、缺字、字体载入失败是类型化错误；保留旧的有效内容/布局，不 panic。

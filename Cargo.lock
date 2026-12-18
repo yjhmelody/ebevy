@@ -132,21 +132,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bevy_embedded_ui"
-version = "0.1.0"
-dependencies = [
- "bevy_app",
- "bevy_ecs",
- "bevy_input",
- "bevy_math",
- "bevy_platform",
- "embedded_ui_core",
- "embedded_ui_render",
- "embedded_ui_widgets",
- "shared_view",
-]
-
-[[package]]
 name = "bevy_input"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -369,17 +354,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
-name = "dashboard"
-version = "0.1.0"
-dependencies = [
- "embedded_ui_core",
- "embedded_ui_render",
- "embedded_ui_widgets",
- "mcu_sim",
- "shared_view",
-]
-
-[[package]]
 name = "derive_more"
 version = "2.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -415,26 +389,83 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 
 [[package]]
-name = "embedded_ui_core"
+name = "ebevy_bevy"
+version = "0.1.0"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_input",
+ "bevy_math",
+ "bevy_platform",
+ "ebevy_core",
+ "ebevy_render",
+ "ebevy_shared_view",
+ "ebevy_widgets",
+]
+
+[[package]]
+name = "ebevy_core"
 version = "0.1.0"
 dependencies = [
  "taffy",
 ]
 
 [[package]]
-name = "embedded_ui_render"
+name = "ebevy_dashboard"
 version = "0.1.0"
 dependencies = [
- "embedded_ui_core",
+ "ebevy_core",
+ "ebevy_mcu_sim",
+ "ebevy_render",
+ "ebevy_shared_view",
+ "ebevy_widgets",
+]
+
+[[package]]
+name = "ebevy_interactive"
+version = "0.1.0"
+dependencies = [
+ "ebevy_core",
+ "ebevy_dashboard",
+ "ebevy_mcu_sim",
+ "ebevy_render",
+ "ebevy_shared_view",
+ "ebevy_widgets",
+]
+
+[[package]]
+name = "ebevy_mcu_sim"
+version = "0.1.0"
+dependencies = [
+ "ebevy_core",
+ "ebevy_render",
+ "ebevy_shared_view",
+ "ebevy_widgets",
+]
+
+[[package]]
+name = "ebevy_render"
+version = "0.1.0"
+dependencies = [
+ "ebevy_core",
  "font8x8",
 ]
 
 [[package]]
-name = "embedded_ui_widgets"
+name = "ebevy_shared_view"
 version = "0.1.0"
 dependencies = [
- "embedded_ui_core",
- "embedded_ui_render",
+ "ebevy_core",
+ "ebevy_render",
+ "ebevy_widgets",
+]
+
+[[package]]
+name = "ebevy_widgets"
+version = "0.1.0"
+dependencies = [
+ "ebevy_core",
+ "ebevy_render",
 ]
 
 [[package]]
@@ -589,18 +620,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "interactive"
-version = "0.1.0"
-dependencies = [
- "dashboard",
- "embedded_ui_core",
- "embedded_ui_render",
- "embedded_ui_widgets",
- "mcu_sim",
- "shared_view",
-]
-
-[[package]]
 name = "js-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -622,16 +641,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "mcu_sim"
-version = "0.1.0"
-dependencies = [
- "embedded_ui_core",
- "embedded_ui_render",
- "embedded_ui_widgets",
- "shared_view",
-]
 
 [[package]]
 name = "memchr"
@@ -801,15 +810,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "shared_view"
-version = "0.1.0"
-dependencies = [
- "embedded_ui_core",
- "embedded_ui_render",
- "embedded_ui_widgets",
 ]
 
 [[package]]

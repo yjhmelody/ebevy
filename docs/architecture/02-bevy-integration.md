@@ -13,7 +13,7 @@
    每个节点的 ECS 组件。Bevy 负责「应用发生了什么」，Runtime 负责「这个变化让 UI 的哪一部分
    重新计算」。
 3. **Core 不依赖 Bevy**。共享 crate 只认识自己的 `Ui`、`NodeId`、`Surface`、`DrawCommand`；
-   `bevy_embedded_ui` 是把它们接进 Bevy 的薄适配层。
+   `ebevy_bevy` 是把它们接进 Bevy 的薄适配层。
 4. **不把 `bevy_ui` / `bevy_ui_render` / `bevy_render` 当成默认 UI 运行时或嵌入式渲染路径**。
    桌面预览与 MCU 模拟走同一个软件渲染器与同一份 UI 定义；桌面原生 Bevy UI 风格不是 v0 的目标。
    Bevy 0.20.1 的 UI API 与默认渲染 feature 已拆开，但 `bevy_ui` 仍是 std 栈；完整论证见
@@ -71,7 +71,7 @@ Bevy）。adapter 用 `UiRuntime(pub Ui)` / `UiFrameBuffer(pub FrameBuffer)` new
 
 ## 4. 已实现的插件与调度（0004）
 
-入口（`crates/bevy_embedded_ui`）：
+入口（`crates/ebevy_bevy`）：
 
 ```rust,ignore
 app.add_plugins(EmbeddedUiPlugin::new(send_surface));   // Send surface 便捷路径
@@ -91,7 +91,7 @@ app.update();
 
 ### 4.1 调度顺序契约
 
-`UiSet` 的 8 个命名阶段（`crates/bevy_embedded_ui/src/plugin.rs`）：
+`UiSet` 的 8 个命名阶段（`crates/ebevy_bevy/src/plugin.rs`）：
 
 ```text
 PreUpdate:  UiSet::Input → UiSet::Actions
@@ -205,7 +205,7 @@ OR 进 `present_painted` 返回的 stats（因为 `begin_paint` 里 layout 已�
 
 ### 4.5 输入适配器与 `UiSet::Input`（0005）
 
-实现：`crates/bevy_embedded_ui/src/input.rs`（`UiPointerState`、`bevy_input_to_ui`）、
+实现：`crates/ebevy_bevy/src/input.rs`（`UiPointerState`、`bevy_input_to_ui`）、
 `ext.rs`（`set_ui_pointer_position` / `clear_ui_pointer_position` / `queue_ui_event`）。
 
 - **依赖**：`bevy_input = "=0.20.1"`，`default-features = false`，features `keyboard`、
@@ -238,7 +238,7 @@ OR 进 `present_painted` 返回的 stats（因为 `begin_paint` 里 layout 已�
 - **`AppUiExt` 0005 方法**：`set_ui_pointer_position(LogicalPoint)`、
   `clear_ui_pointer_position()`、`queue_ui_event(UiEvent)`。`queue_ui_event` 只入队，
   在下一个 `App::update()` 的 Input 阶段处理；`set_ui_pointer_position` 同时入队 move。
-- **测试**：`crates/bevy_embedded_ui/tests/input.rs`（9 个）覆盖：鼠标点击在
+- **测试**：`crates/ebevy_bevy/tests/input.rs`（9 个）覆盖：鼠标点击在
   Input→Actions→observer→Bind→Paint 同一 `App::update()` 生效且只 damage 局部；
   Tab/Arrow/Enter/Space；鼠标 hover/press/drag/release 与 capture 配对；touch 别名与
   pointer id；`InputPlugin` 的 Shift+Tab；布局失败不派发、事件保留、重建后补发且
@@ -260,7 +260,7 @@ OR 进 `present_painted` 返回的 stats（因为 `begin_paint` 里 layout 已�
 
 ### 5.2 声明式 GUI API（常规应用）
 
-- `UiBuilder`（在 `embedded_ui_widgets`，host 无关）是普通 Rust parent-stack builder：
+- `UiBuilder`（在 `ebevy_widgets`，host 无关）是普通 Rust parent-stack builder：
   `root`、`column`、`row`、`container`、`panel`、`text`、`heading`、`muted`、`button`、
   `button_with_action`、`slider`、`slider_with_action`、`set_disabled`、`set_action`、
   `bind_text`、`bind_fill`；返回 `NodeId`。没有 proc macro。
@@ -272,43 +272,43 @@ OR 进 `present_painted` 返回的 stats（因为 `begin_paint` 里 layout 已�
 
 ### 5.3 示例中的共享 view
 
-共享 view 在 `examples/shared-view`（`shared_view::dashboard_view`，`no_std`，不依赖
+共享 view 在 `examples/ebevy_shared_view`（`ebevy_shared_view::dashboard_view`，`no_std`，不依赖
 Bevy/host）。它只调用 builder 并返回 `DashboardView`（9 个 `NodeId` 的句柄 struct）；
 `DashboardState::{INITIAL, UPDATED}` 与文本/fill 常量也是共享的。
 
 ```
 dashboard_view(&mut UiBuilder)        // 共享：只调用 builder
-  ├─ desktop host (examples/dashboard): RGB888 FrameBuffer + SnapshotSurface -> PPM
-  ├─ mcu-sim host (examples/mcu-sim):  240x240 RGB565 + Rgb565Surface -> PPM + raw RGB565
+  ├─ desktop host (examples/ebevy_dashboard): RGB888 FrameBuffer + SnapshotSurface -> PPM
+  ├─ mcu-sim host (examples/ebevy_mcu_sim):  240x240 RGB565 + Rgb565Surface -> PPM + raw RGB565
   └─ headless Bevy test:               EmbeddedUiPlugin + bind_text_resource/bind_fill_resource
 ```
 
 host 只选择目标/表面、绑定方式（Bevy `Changed<Resource>` vs 0003 revision 表）和显示方式，
-不复制布局、样式或文本。`examples/dashboard/tests/host_parity.rs` 在相同 240×240、scale 1 下
+不复制布局、样式或文本。`examples/ebevy_dashboard/tests/host_parity.rs` 在相同 240×240、scale 1 下
 比较两宿主：逻辑 bounds 完全相同、damage 计划与 flush 区域完全相同；像素在 RGB565
-量化意义下相同（唯一合法差异是 3 字节 RGB888 vs 2 字节 RGB565 的编码）。`bevy_embedded_ui`
-的 `tests/shared_view.rs` 用同一个 `dashboard_view` 跑 headless Bevy 的
+量化意义下相同（唯一合法差异是 3 字节 RGB888 vs 2 字节 RGB565 的编码）。`ebevy_bevy`
+的 `tests/ebevy_shared_view.rs` 用同一个 `dashboard_view` 跑 headless Bevy 的
 action → observer → Resource → 局部重绘。
 
 0005 在同一 crate 增加 `settings_view`（`SettingsView` 12 个 `NodeId`：Apply/Reset 按钮、
-全宽 Slider、禁用 Lock 与状态/值文本；action tag 11–14）。`examples/interactive` 用
+全宽 Slider、禁用 Lock 与状态/值文本；action tag 11–14）。`examples/ebevy_interactive` 用
 `InteractiveSession<S: Surface>` + `run_demo` 的 21 步脚本驱动它（Tab、方向键、Enter、
 Space、鼠标拖动、禁用控件、Shift+Tab、Escape），打印每步 actions/damage/flush/layout/
 focus/hover/capture/state 并写 PPM 快照；`tests/parity.rs` 在 240×240 上比较 RGB888 与
 RGB565 两种宿主：逐步 actions/damage/flush 数/layout/输入与宿主状态一致、累计 flush
-区域一致、最终像素在 5-6-5 量化意义下一致。`bevy_embedded_ui/tests/input.rs` 用同一
+区域一致、最终像素在 5-6-5 量化意义下一致。`ebevy_bevy/tests/input.rs` 用同一
 `settings_view` 跑 headless Bevy 对应流程。
 
 ## 6. 与 `no_std` / MCU 的关系
 
 - Core/Render/Widgets 的 `no_std + alloc` 已在 `riscv32imac-unknown-none-elf` 编译通过；
-  0004 的 `shared_view` 也通过同一目标编译检查（compile check，不是运行结果）。
-- 0004/0005 的 Bevy 层是 **host-only std crate**：`bevy_embedded_ui` 使用 `std`、
+  0004 的 `ebevy_shared_view` 也通过同一目标编译检查（compile check，不是运行结果）。
+- 0004/0005 的 Bevy 层是 **host-only std crate**：`ebevy_bevy` 使用 `std`、
   `bevy_app`/`bevy_ecs`/`bevy_input`（`default-features = false`）与共享 crate，不在
   riscv32 上检查、更不声称能运行。Bevy 0.20.1 的这些 crate 源码按 no_std 组织（可用
   alloc），但这不等于完整 Bevy 集成可在裸机运行；把 Bevy 层放上板是 0006+ 的独立事项。
 - 无论 Bevy 是否上板，Core 的独立路径一直可编译：这是「可裁剪」与「不依赖第二套 ECS」的硬约束。
-- `bevy_embedded_ui` 不依赖 `bevy_ui`/`bevy_render`/`bevy_winit`/`wgpu`；`just deps` 用
+- `ebevy_bevy` 不依赖 `bevy_ui`/`bevy_render`/`bevy_winit`/`wgpu`；`just deps` 用
   `cargo tree` 守卫，并检查共享 crate/host 无 Bevy。若桌面宿主未来使用 Bevy 渲染/窗口，
   也只能在显式 feature/独立计划中（0004 不做）。
 
@@ -318,7 +318,7 @@ RGB565 两种宿主：逐步 actions/damage/flush 数/layout/输入与宿主状�
   `bevy_input = "=0.20.1"`（`default-features = false`，features `keyboard`、`mouse`、
   `touch`）；`bevy_math` 仅 dev-dependency。没有 `bevy_time` 依赖（动画仍属后续计划）。
 - Bevy 升级是独立变更：先跑 core 的契约测试，再升级适配层（`cargo test -p
-  bevy_embedded_ui`），再 `just check`；不允许在杂项改动里跟随 `Cargo.lock` 漂移。
+  ebevy_bevy`），再 `just check`；不允许在杂项改动里跟随 `Cargo.lock` 漂移。
 - 不能将 `Schedule` 的隐式顺序当保证；`UiSet` 的链式排序由
   `named_system_sets_run_in_the_documented_order` 固定。
 - 未来的 GPU/桌面原生 Bevy 后端只能在「共享同一套 UI 语义」前提下引入；若会形成两条语义，
@@ -326,7 +326,7 @@ RGB565 两种宿主：逐步 actions/damage/flush 数/layout/输入与宿主状�
 
 ## 8. 当前状态与未决问题
 
-**0004 与 0005 已落地**：`bevy_embedded_ui` 完成 Bevy 集成与输入适配；实现边界与证据见
+**0004 与 0005 已落地**：`ebevy_bevy` 完成 Bevy 集成与输入适配；实现边界与证据见
 [0004 plan](../plans/0004-bevy-integration.md)、[0005 plan](../plans/0005-input-focus.md)
 与 [STATUS](../STATUS.md)。
 
@@ -366,7 +366,7 @@ RGB565 两种宿主：逐步 actions/damage/flush 数/layout/输入与宿主状�
   DPI 验证；无多点/手势/滚轮/右键语义。
 - **Bevy 窗口/GPU 纹理上传、真实显示驱动、SPI/DMA/transfer budget、ESP32-S3 模拟与实板、
   树深/draw-command 上限、分配/耗时测量 → 0006+**。
-- **Bevy 层上裸机**：未尝试；只做了 host 构建与共享 crate/shared_view 的 riscv32 编译检查。
+- **Bevy 层上裸机**：未尝试；只做了 host 构建与共享 crate/ebevy_shared_view 的 riscv32 编译检查。
 - 无 CJK/IME/文本输入、a11y、动画；祖先 clip 仍不在 v0（hit-test 与 paint 都只按视口
   裁剪；溢出子控件可命中）；详见 [0005 plan](../plans/0005-input-focus.md) 的未验证项。
 

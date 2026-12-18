@@ -37,7 +37,7 @@ binding/revision 路径，让应用状态变化可以声明式地进入同一套
       flushed_bytes }`；测试能直接断言 damage 集合和「区域外像素不变」。
 - [x] **自动化测试**：首帧全屏、等宽文本局部更新、颜色改变不布局、文本测量重排旧/新 bounds、
       flush 失败重试、end 失败重试、`needs_redraw` 全屏、transient 全屏、节点容量错误、
-      golden hash（详见 [incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs)）。
+      golden hash（详见 [incremental.rs](../../crates/ebevy_widgets/tests/incremental.rs)）。
 - [x] **窗口/像素契约**：`PixelWindow` 带 origin/stride/format；`RecordingSurface` 按行复制
       验证 region 约定；失败注入测试。
 - [x] [STATUS](../STATUS.md) 在 0003 完成时更新为 `complete`，并明确列出未验证项与后续上限归属。
@@ -154,14 +154,14 @@ Host: macOS arm64, Rust 1.100.1；`just check` 使用仓库的 `.cache/cargo-hom
 ## 验证命令
 
 ```bash
-cargo test -p embedded_ui_core
-cargo test -p embedded_ui_render
-cargo test -p embedded_ui_widgets
-cargo run -p dashboard
+cargo test -p ebevy_core
+cargo test -p ebevy_render
+cargo test -p ebevy_widgets
+cargo run -p ebevy_dashboard
 just check
 ```
 
-`cargo run -p dashboard` 当前会打印「temperature update 1 damage region, layouts ran 0」等
+`cargo run -p ebevy_dashboard` 当前会打印「temperature update 1 damage region, layouts ran 0」等
 统计；它是观测值，不是耗时/内存基准。
 
 ## 不在本计划

@@ -22,23 +22,23 @@ test:
 
 # Dependency boundary guard (cargo tree):
 # - shared crates and the plain hosts must stay Bevy-free;
-# - bevy_embedded_ui may pull bevy_app, bevy_ecs, bevy_input and their small
+# - ebevy_bevy may pull bevy_app, bevy_ecs, bevy_input and their small
 #   math/platform/utility dependencies, but must not pull bevy_ui/bevy_render/
 #   wgpu/bevy_winit/naga, nor the desktop-only Bevy stacks (text, sprite,
 #   asset, window, ...). A windowed cursor feed is the host's job (0005).
 deps:
     @echo "checking shared crates and plain hosts are Bevy-free..."
-    @for crate in embedded_ui_core embedded_ui_render embedded_ui_widgets shared_view dashboard mcu_sim interactive; do \
+    @for crate in ebevy_core ebevy_render ebevy_widgets ebevy_shared_view ebevy_dashboard ebevy_mcu_sim ebevy_interactive; do \
         if cargo tree -p "$crate" -e normal --prefix none | grep -Eq '^bevy_[a-z_]+ v'; then \
             echo "error: $crate depends on a Bevy crate"; \
             cargo tree -p "$crate" -e normal --prefix none | grep -E '^bevy_'; \
             exit 1; \
         fi; \
     done
-    @echo "checking bevy_embedded_ui has no render/window/UI-stack dependency..."
-    @if cargo tree -p bevy_embedded_ui -e normal --prefix none | grep -Eq '^(bevy_ui|bevy_ui_render|bevy_render|bevy_render_macros|bevy_core_pipeline|bevy_sprite|bevy_sprite_render|bevy_text|bevy_asset|bevy_window|bevy_camera|bevy_image|bevy_pbr|bevy_mesh|bevy_shader|bevy_winit|wgpu|wgpu-core|wgpu-hal|naga) v'; then \
+    @echo "checking ebevy_bevy has no render/window/UI-stack dependency..."
+    @if cargo tree -p ebevy_bevy -e normal --prefix none | grep -Eq '^(bevy_ui|bevy_ui_render|bevy_render|bevy_render_macros|bevy_core_pipeline|bevy_sprite|bevy_sprite_render|bevy_text|bevy_asset|bevy_window|bevy_camera|bevy_image|bevy_pbr|bevy_mesh|bevy_shader|bevy_winit|wgpu|wgpu-core|wgpu-hal|naga) v'; then \
         echo "error: forbidden render/window/UI dependency in the Bevy adapter"; \
-        cargo tree -p bevy_embedded_ui -e normal --prefix none | grep -E '^(bevy_ui|bevy_ui_render|bevy_render|bevy_winit|wgpu|naga|bevy_text|bevy_sprite|bevy_asset|bevy_window|bevy_core_pipeline) '; \
+        cargo tree -p ebevy_bevy -e normal --prefix none | grep -E '^(bevy_ui|bevy_ui_render|bevy_render|bevy_winit|wgpu|naga|bevy_text|bevy_sprite|bevy_asset|bevy_window|bevy_core_pipeline) '; \
         exit 1; \
     fi
     @echo "dependency boundaries ok"
@@ -47,23 +47,23 @@ deps:
 # bare-metal target. The Bevy layer is host-only and not checked here.
 # Requires: rustup target add riscv32imac-unknown-none-elf
 no-std:
-    cargo check -p embedded_ui_core --no-default-features --target riscv32imac-unknown-none-elf
-    cargo check -p embedded_ui_core --target riscv32imac-unknown-none-elf
-    cargo check -p embedded_ui_render --target riscv32imac-unknown-none-elf
-    cargo check -p embedded_ui_widgets --target riscv32imac-unknown-none-elf
-    cargo check -p shared_view --target riscv32imac-unknown-none-elf
+    cargo check -p ebevy_core --no-default-features --target riscv32imac-unknown-none-elf
+    cargo check -p ebevy_core --target riscv32imac-unknown-none-elf
+    cargo check -p ebevy_render --target riscv32imac-unknown-none-elf
+    cargo check -p ebevy_widgets --target riscv32imac-unknown-none-elf
+    cargo check -p ebevy_shared_view --target riscv32imac-unknown-none-elf
 
 check: fmt-check clippy test no-std deps
 
 # Build the 320x240 desktop headless snapshot and write target/ebevy/dashboard/*.ppm
 demo:
-    cargo run -p dashboard
+    cargo run -p ebevy_dashboard
 
 # Build the 240x240 RGB565 MCU simulator snapshots (PPM + raw RGB565).
 mcu-demo:
-    cargo run -p mcu_sim
+    cargo run -p ebevy_mcu_sim
 
 # Build the 320x240 headless interactive settings demo: scripted pointer/key
 # events, PPM snapshots and printed damage/flush/layout stats.
 interactive-demo:
-    cargo run -p interactive
+    cargo run -p ebevy_interactive
