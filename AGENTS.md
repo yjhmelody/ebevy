@@ -53,7 +53,9 @@ changing architecture.
 
 ## Current milestone state
 
-`0001`–`0003` have a vertical slice; `0004` (Bevy plugin/declarative API), `0005`
-(input/focus), and `0006` (embedding hardening/hardware) are not implemented.
-The accepted design report is the source for the six contracts and the full
-roadmap; this file only restates the constraints an agent must not break.
+`0001`–`0003` are complete for their defined slices (see `docs/STATUS.md` for the
+exact boundary, unverified items and the recorded placement of the remaining
+budgets); `0004` (Bevy plugin/declarative API), `0005` (input/focus), and `0006`
+(embedding hardening/hardware) are not implemented. The accepted design report is
+the source for the six contracts and the full roadmap; this file only restates
+the constraints an agent must not break.

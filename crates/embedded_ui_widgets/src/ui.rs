@@ -20,9 +20,32 @@ use crate::binding::{
 use crate::theme::Theme;
 use crate::widget::{Border, Widget};
 
+/// Explicit capacity limits for one [`Ui`] runtime.
+///
+/// These are the only runtime-adjustable budgets in 0003. Everything else is
+/// either a fixed compile-time capacity (the damage set is `DirtyRegions<8>`)
+/// or not implemented yet:
+///
+/// - the input/event queue and its `max_events` field belong to 0005;
+/// - the tree-depth limit and the draw-command budget (`max_depth`,
+///   `max_draw_commands`) belong to 0006 hardening.
+///
+/// 0004's Bevy adapter consumes these fields as they are and does not add
+/// limits of its own. Future budgets (see plan 0003) add fields to this
+/// struct, which breaks exhaustive struct literals: start from
+/// [`UiLimits::default`] and override individual fields
+/// (`UiLimits { max_nodes: 16, ..UiLimits::default() }`) to stay
+/// source-compatible across such additions.
+///
+/// Defaults are 256 live nodes and 64 live bindings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiLimits {
+    /// Maximum number of live nodes in the retained tree. Adding one more
+    /// returns `UiError::Tree(TreeError::Capacity(limit))` and leaves the
+    /// existing tree untouched.
     pub max_nodes: usize,
+    /// Maximum number of live revisioned bindings. Registering one more
+    /// returns `UiError::Binding(BindingError::Capacity(limit))`.
     pub max_bindings: usize,
 }
 
@@ -264,6 +287,11 @@ impl Ui {
         widget: Widget,
         style: LayoutStyle,
     ) -> Result<NodeId, UiError> {
+        // Validate the parent before allocating a slot: a failed add must not
+        // leave an unreachable orphan node behind or consume node capacity.
+        if let Some(parent) = parent {
+            self.tree.node(parent)?;
+        }
         let id = self.tree.add(widget, style)?;
         if let Some(parent) = parent {
             self.tree.append_child(parent, id)?;
@@ -361,6 +389,67 @@ impl Ui {
         };
         if changed {
             self.tree.mark_paint_dirty(id)?;
+        }
+        Ok(())
+    }
+
+    /// Remove `node` and all of its descendants from the tree.
+    ///
+    /// A leaf is removed with the same call. Removal is deliberately
+    /// conservative: the next [`Self::sync`] requests a full-viewport repaint
+    /// because the removed subtree's old geometry is no longer available to
+    /// compare. Bindings that target any removed node are released with it,
+    /// and the old [`NodeId`]s become invalid (later calls report
+    /// [`TreeError::UnknownNode`]).
+    pub fn remove_subtree(&mut self, node: NodeId) -> Result<(), UiError> {
+        let removed = self.collect_subtree(node)?;
+        self.tree.remove_subtree(node)?;
+        for id in removed {
+            self.bindings.remove_for_node(id);
+        }
+        Ok(())
+    }
+
+    /// Move `node` (and its subtree) under `new_parent`, detaching it from its
+    /// previous parent.
+    ///
+    /// The node keeps its data and bindings. Moving a node under its own
+    /// descendant is rejected with [`TreeError::Cycle`]; the current root
+    /// cannot be moved ([`TreeError::RootCannotBeChild`]); a node already
+    /// under `new_parent` is left where it is.
+    ///
+    /// Every layout change contributes its old and new bounds to damage, and
+    /// the moved subtree is also marked paint-dirty so it is repainted through
+    /// its new ancestor chain even when its geometry happens to be unchanged.
+    pub fn reparent(&mut self, node: NodeId, new_parent: NodeId) -> Result<(), UiError> {
+        if self.tree.root() == Some(node) {
+            return Err(UiError::Tree(TreeError::RootCannotBeChild));
+        }
+        if self.tree.node(node)?.parent() == Some(new_parent) {
+            return Ok(());
+        }
+        self.tree.append_child(new_parent, node)?;
+        self.mark_subtree_paint_dirty(node)?;
+        Ok(())
+    }
+
+    fn collect_subtree(&self, node: NodeId) -> Result<Vec<NodeId>, UiError> {
+        let mut collected = Vec::new();
+        let mut stack = alloc::vec![node];
+        while let Some(current) = stack.pop() {
+            let current_node = self.tree.node(current)?;
+            collected.push(current);
+            stack.extend_from_slice(current_node.children());
+        }
+        Ok(collected)
+    }
+
+    fn mark_subtree_paint_dirty(&mut self, node: NodeId) -> Result<(), UiError> {
+        let mut stack = alloc::vec![node];
+        while let Some(current) = stack.pop() {
+            self.tree.mark_paint_dirty(current)?;
+            let children = self.tree.node(current)?.children().to_vec();
+            stack.extend(children);
         }
         Ok(())
     }
@@ -493,6 +582,9 @@ impl Ui {
 
     /// Consume layout, paint-only and structural invalidations into the
     /// pending physical damage set.
+    ///
+    /// A failing layout pass returns its error before any damage is added; the
+    /// tree keeps the previous bounds and remains layout-dirty for retry.
     pub fn sync(&mut self) -> Result<(), UiError> {
         if self.tree.layout_dirty() {
             compute_layout(&mut self.tree, self.viewport)?;
@@ -520,6 +612,9 @@ impl Ui {
         Ok(())
     }
 
+    /// Convert a logical rectangle through the same viewport-clipped rule the
+    /// paint traversal uses. v0 has no ancestor clipping, so damage is clipped
+    /// only to the viewport even when a node overflows its parent.
     fn add_logical_damage(&mut self, rect: LogicalRect) {
         if let Some(rect) = PhysicalRect::from_logical(rect, self.scale, self.physical_size) {
             self.damage.insert(rect);
@@ -548,58 +643,60 @@ impl Ui {
         if !node.is_visible() {
             return;
         }
-        let Some(rect) = PhysicalRect::from_logical(node.bounds(), self.scale, self.physical_size)
-        else {
-            return;
-        };
-        if !rect.intersects(region) {
-            return;
-        }
-
-        match node.data() {
-            Widget::Container(container) => {
-                if let Some(fill) = container.fill {
-                    list.push(DrawCommand::FillRect { rect, color: fill });
+        // v0 has no ancestor clipping: a node is drawn at its own viewport-
+        // clipped bounds whenever those intersect the damage region. Never
+        // prune the children of a node that misses the region: an overflowing
+        // descendant can intersect it even when its ancestor does not.
+        if let Some(rect) =
+            PhysicalRect::from_logical(node.bounds(), self.scale, self.physical_size)
+            && rect.intersects(region)
+        {
+            match node.data() {
+                Widget::Container(container) => {
+                    if let Some(fill) = container.fill {
+                        list.push(DrawCommand::FillRect { rect, color: fill });
+                    }
+                    if let Some(border) = container.border {
+                        list.push(DrawCommand::StrokeRect {
+                            rect,
+                            color: border.color,
+                            width: border.width,
+                        });
+                    }
                 }
-                if let Some(border) = container.border {
-                    list.push(DrawCommand::StrokeRect {
-                        rect,
-                        color: border.color,
-                        width: border.width,
+                Widget::Text(text) => {
+                    list.push(DrawCommand::Text {
+                        x: rect.x,
+                        y: rect.y,
+                        text: &text.text,
+                        color: text.color,
+                        scale: text.scale,
                     });
                 }
-            }
-            Widget::Text(text) => {
-                list.push(DrawCommand::Text {
-                    x: rect.x,
-                    y: rect.y,
-                    text: &text.text,
-                    color: text.color,
-                    scale: text.scale,
-                });
-            }
-            Widget::Button(button) => {
-                list.push(DrawCommand::FillRect {
-                    rect,
-                    color: button.fill,
-                });
-                if let Some(border) = button.border {
-                    list.push(DrawCommand::StrokeRect {
+                Widget::Button(button) => {
+                    list.push(DrawCommand::FillRect {
                         rect,
-                        color: border.color,
-                        width: border.width,
+                        color: button.fill,
+                    });
+                    if let Some(border) = button.border {
+                        list.push(DrawCommand::StrokeRect {
+                            rect,
+                            color: border.color,
+                            width: border.width,
+                        });
+                    }
+                    let label_size = bitmap_text_size(&button.label, button.scale);
+                    let x = rect.x + ((i32::from(rect.width) - label_size.width as i32) / 2).max(0);
+                    let y =
+                        rect.y + ((i32::from(rect.height) - label_size.height as i32) / 2).max(0);
+                    list.push(DrawCommand::Text {
+                        x,
+                        y,
+                        text: &button.label,
+                        color: button.text_color,
+                        scale: button.scale,
                     });
                 }
-                let label_size = bitmap_text_size(&button.label, button.scale);
-                let x = rect.x + ((i32::from(rect.width) - label_size.width as i32) / 2).max(0);
-                let y = rect.y + ((i32::from(rect.height) - label_size.height as i32) / 2).max(0);
-                list.push(DrawCommand::Text {
-                    x,
-                    y,
-                    text: &button.label,
-                    color: button.text_color,
-                    scale: button.scale,
-                });
             }
         }
 
@@ -611,6 +708,11 @@ impl Ui {
     /// One complete present attempt: handle surface content loss/persistence,
     /// sync invalidations, paint damaged regions, flush and only then
     /// acknowledge the damage.
+    ///
+    /// Failure semantics: an error from `Surface::begin` returns
+    /// `UiError::Surface` before any paint/flush/end and without calling
+    /// `Surface::abort` (no transaction was started). An error from `flush` or
+    /// `end` calls `abort`. In both cases the damage stays pending for retry.
     pub fn render<S: Surface>(
         &mut self,
         target: &mut FrameBuffer,
@@ -638,6 +740,8 @@ impl Ui {
             return Ok(stats);
         }
 
+        // A failed begin did not start a transaction, so there is nothing to
+        // abort; the damage stays pending for the next attempt.
         surface.begin()?;
         self.paint_damage(target);
 

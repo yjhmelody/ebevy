@@ -179,4 +179,30 @@ mod tests {
         regions.insert(PhysicalRect::EMPTY);
         assert!(regions.is_empty());
     }
+
+    #[test]
+    fn full_set_keeps_every_inserted_rect_covered() {
+        let mut regions = DirtyRegions::<8>::new();
+        let mut inserted = [PhysicalRect::EMPTY; 12];
+        for (index, slot) in inserted.iter_mut().enumerate() {
+            let rect = PhysicalRect::new(10 + index as i32 * 24, 10, 20, 10);
+            *slot = rect;
+            regions.insert(rect);
+        }
+        assert_eq!(
+            regions.len(),
+            8,
+            "inserting 12 disjoint rects must overflow"
+        );
+        for rect in inserted {
+            assert!(
+                regions
+                    .as_slice()
+                    .iter()
+                    .any(|region| region.intersect(rect) == rect),
+                "damage {rect:?} was lost in {:?}",
+                regions.as_slice()
+            );
+        }
+    }
 }

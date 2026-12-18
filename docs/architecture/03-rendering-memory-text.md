@@ -25,7 +25,9 @@ UiTree (layouts + widget data)
 ### 1.1 当前 v0 的绘制语义
 
 1. 对每个 damage 区域 push 一个 clip（该物理区域）；
-2. 从 root 开始做先序遍历。节点不可见/无 bounds/与区域不相交则跳过；
+2. 从 root 开始做先序遍历。不可见节点及其子树跳过；节点有 bounds 且与区域相交才产生自己的
+   命令，但**即使节点/祖先不与区域相交也继续访问子节点**（v0 无祖先 clip，溢出子节点必须
+   照常绘制）；
 3. 依次画填充、描边、文本（当前 DrawCommand 的顺序就是 z 顺序）；
 4. 将命令交给软件光栅器，写入 `FrameBuffer`；
 5. 将每个区域通过 `PixelWindow` flush 到 Surface。
@@ -45,16 +47,26 @@ UiTree (layouts + widget data)
 
 坐标全部是物理整数像素。`DrawList` 是一次 paint 的 scratch，不存跨帧状态；文本 command
 借用 widget 拥有的字符串。**当前** `Ui::paint_damage` 为每个 damage 区域新建 `DrawList`，
-未做 scratch 复用；这是后续 0003/0006 的优化点，不是已经实现的「零稳态分配」。
+未做 scratch 复用；这是后续 0006 的优化点，不是已经实现的「零稳态分配」。
 
 ### 1.3 裁剪
 
-- 当前 rasterizer 的 clip 栈根是目标全屏；`paint_damage` 对每个区域 `PushClip(region)`。
-- **未实现**：父节点/容器的边界裁剪、scroll clip、clip 对 damage 的作用、z-index 排序。
-- 因当前 paint 遍历在节点不与区域相交时直接返回，溢出父边界的子节点可能被跳过；这是
-  未定义的空缺，不应被依赖。在实现 clip/overflow 之前，UI 构造器需保证子节点不溢出父级，
-  或在后续计划中补齐。
-- Damage 的裁剪目前只做 viewport；物理区域由 `PhysicalRect::from_logical` 统一产生。
+**v0 规则：damage 与 paint 只裁到 viewport，不做祖先/父级 clip。**
+
+- rasterizer 的 clip 栈根是目标全屏；`paint_damage` 对每个 damage 区域 `PushClip(region)`。
+  这是唯一的 clip 层。
+- damage 的物理矩形由 `PhysicalRect::from_logical` 统一产生并裁到 viewport；paint 用同一
+  函数得到每个节点的矩形。二者取整与视口裁剪规则一致。
+- **溢出是允许且不可静默丢弃的**：子节点超出父 bounds 时，仍按自己的 bounds 绘制并进入
+  damage。paint 遍历不能因为某个节点/祖先不与 damage 区域相交就剪掉整棵子树——一个完全
+  位于父 bounds 之外的溢出子节点可能正是 damage 区域里唯一需要重画的内容。
+  `v0_clip_rule_paints_and_damages_overflowing_children` 固定了这一点（第二个溢出子节点与
+  父 bounds 不相交，仍被绘制并在 fill 变化后正确 damage/重绘）。
+- 代价是每个 damage 区域会遍历可见树（不因祖先裁剪而剪枝）；这是 v0 用正确性换简单性的
+  选择，节点数量有上限，后续可加子树 bounds 缓存。
+- **未实现**：父节点/容器边界裁剪、圆角 clip、scroll clip、clip 与滚动 damage 的关系、
+  z-index 排序。祖先/滚动 clip 由 0009（裁剪模型）与 0011（ScrollView）补齐；届时 damage
+  与 paint 必须共用同一套 clip 几何。
 
 ### 1.4 像素格式与取整
 
@@ -77,7 +89,9 @@ UiTree (layouts + widget data)
 
 详见 [01-contracts §F](01-contracts.md) 和 [surface.rs](../../crates/embedded_ui_render/src/surface.rs)。
 
-- 当前 `Surface` 是**同步**的：`begin` → `flush(region, PixelWindow)` → `end` 或 `abort`。
+- 当前 `Surface` 是**同步**的：`begin` 成功 → `flush(region, PixelWindow)` → `end`；
+  `flush`/`end` 失败调用 `abort`。`begin` 本身失败说明事务尚未开始，Runtime 不调用 `abort`，
+  damage 保留供下一次从 `begin` 重试。
 - `PixelWindow` 暴露区域的行 stride、origin 和 format，`row(i)` 返回区域内：`data` 是整个
   framebuffer 的借用，但调用方通过 API 读取的只有该区域；驱动不需要自己计算偏移。
 - `Persistence::Persistent` 可复用旧像素；`Transient` 有 damage 时整屏；`needs_redraw` 是
@@ -105,22 +119,30 @@ UiTree (layouts + widget data)
 | --- | --- |
 | `UiTree<D>` | `Vec<Slot<D>>` 按需增长；节点数由 `UiTree::new(max_nodes)` 限制，超限返回 `TreeError::Capacity`；`UiLimits.max_nodes` 默认 256 |
 | 布局 | 每次 `compute_layout` 分配可达节点 `Vec`、Taffy 节点、Taffy 镜像、absolute 矩形 `Vec` 等临时缓冲；未计数 |
-| 节点移除 | `remove_subtree` 分配遍历栈并清空子节点列表；触发 `full_repaint`（不保存旧子树几何） |
+| 节点移除 | `Ui::remove_subtree` 先收集子树 id（`Vec`），再释放节点、释放相关绑定并触发 `full_repaint`（不保存旧子树几何）；`reparent` 为被移动子树收集节点并标记 paint 失效（`Vec`） |
 | Damage | `DirtyRegions<8>` 固定数组；满时合并；不分配 |
+| 绑定 | `BindingTable` 按需 `Vec<Slot>`；`UiLimits.max_bindings` 默认 64，超限 `BindingError::Capacity`；`remove_subtree` 释放指向被删节点的绑定 |
 | Damage 变更记录 | `take_layout_changes`/`take_paint_dirty` 取得 `Vec`（`mem::take` 后由调用者释放）；未计数 |
 | Draw list | 每个 damage 区域新建 `Vec<DrawCommand>`（可带 capacity）；未限制/计数 |
 | 文本 | `TextWidget`/`ButtonWidget` 的内容为 `String`，`set_text` 改变长度时会分配/缩容（`clear`+`push_str`），字形数据是静态表，无字形缓存 |
 | 像素目标 | `FrameBuffer` 一次性 `Vec<u8>`，大小 = 宽×高×bpp；没有内部 resize 支持 |
 | Surface | 由平台/适配器负责；测试 recorder 保存拷贝用于断言 |
 
-**当前已实现的上限**：`max_nodes`、固定 `DirtyRegions<8>`。其他计划中的上限：树深、绑定数、
-事件队列、draw command 数量、文本缓存/字形预算。它们不在当前代码中，[STATUS](../STATUS.md) 有
-明确列示；不得当作已支持。
+**当前已实现的上限**：`max_nodes`（256）、`max_bindings`（64）、固定 `DirtyRegions<8>`。
+**归属决定（0003 记录，0004 不新增字段）**：
+
+- 事件 / action 队列 → 0005 向 `UiLimits` 加 `max_events` 并定义类型化错误；0004 只转发与
+  映射错误。
+- 树深 `max_depth` 与 draw command 上限 `max_draw_commands` → 0006 实现（字段放在
+  `UiLimits`，draw command 限额由 render/paint 路径执行）；当前 `DrawList` 仍是无上限 `Vec`。
+- 文本/字形缓存预算 → 文本里程碑 0008。
+
+这些上限不在当前代码中，[STATUS](../STATUS.md) 有明确列示；不得当作已支持。
 
 ### 2.3 内存/预算的下一步
 
-- `UiLimits` 扩为配置对象（具体字段在 0006 plan）：节点、深度、绑定、事件、draw command、
-  文本缓存等；每项有 `Err(Capacity)` 类错误，测试覆盖。
+- 沿用 `UiLimits` 作为唯一应用可见预算对象，按 0003 的归属决定增量加字段（事件在 0005，
+  深度与 draw command 在 0006，文本缓存在 0008）；每项有 `Err(Capacity)` 类错误与测试。
 - 记录分配计数/峰值（至少 host）；对 target 的堆使用做保守估计并标注「未测量」。
 - 热路径减少 `Vec`/`String` 重新分配：scratch 复用、`InlineStr` 类栈缓冲（借鉴 VUT/mirui），
   但必须先测量，不可用「看起来更省」替代证据。
@@ -189,8 +211,9 @@ UiTree (layouts + widget data)
 
 - core 单元测试（树代际/容量/cycle、布局、测量、隐藏、几何、damage 合并）；
 - render 单元测试（格式 roundtrip、window row、clip、bitmap text、alpha）；
-- widgets 集成测试（首帧全屏、局部文本更新、paint-only、测量重排、失败重试、content loss、
-  transient、容量错误、golden hash）；
+- widgets 集成测试（首帧全屏、局部文本更新、paint-only、测量重排与兄弟移动、失败重试、
+  content loss、transient、容量错误、同值零工作、结构 add/remove/reparent、溢出子节点、
+  `DirtyRegions<8>` 运行时溢出、布局失败、golden hash、revision 绑定）；
 - 三个共享 crate 的 riscv32 target compile check；
 - 尚无内存/分配/栈/耗时/二进制大小测量，也没有实板。
 

@@ -4,12 +4,14 @@
 
 > `ebevy` is the working repository name. The product name used in the design is **Bevy Embedded UI**.
 
-**Status: 0001–0002 complete, 0003 in progress (2026-12-18).** The first vertical slice
-exists: retained tree, Taffy layout adapter, bounded damage tracking, software
-rendering, the Surface contract, and a small Text/Button/Panel runtime with
-incremental damage and commit/retry tests. Bevy integration, input/focus and
-hardware are not implemented yet. See [docs/STATUS.md](docs/STATUS.md) for the
-exact boundary.
+**Status: 0001–0003 complete for their defined slices; 0004–0006 not started (2026-12-18).**
+The first vertical slice exists: retained tree, Taffy layout adapter, bounded damage
+tracking, software rendering, the Surface contract, and a small Text/Button/Panel
+runtime with incremental damage, revision bindings, structural mutation, and
+commit/retry tests. Bevy integration, input/focus and hardware are not implemented
+yet. See [docs/STATUS.md](docs/STATUS.md) for the exact boundary and the explicit
+limits (for example, v0 has no ancestor clipping: overflowing children are painted
+and damaged at their own bounds).
 
 ## What it is
 
@@ -78,10 +80,14 @@ kept in the repository as a visual reference.
 
 The incremental tests are in
 `crates/embedded_ui_widgets/tests/incremental.rs`: initial full frame, local
-text update, paint-only fill update, text-measure relayout damage, failed
-flush/end retry, content-loss full repaint, transient persistence, and explicit
-node-capacity errors. `just check` runs formatting, Clippy, tests and the
-`no_std` target checks.
+text update, paint-only fill update, text-measure relayout damage (old ∪ new
+bounds plus sibling movement), failed flush/end retry, content-loss full repaint,
+transient persistence, explicit node-capacity errors, same-value no-ops,
+structural add/remove/reparent pixels, overflow children under the v0 clip rule,
+`DirtyRegions<8>` overflow through `Ui::render`, and typed layout failure.
+`crates/embedded_ui_widgets/tests/bindings.rs` covers the revision bindings.
+`just check` runs formatting, Clippy, tests and the `no_std` target checks
+(`riscv32imac-unknown-none-elf`).
 
 ## License
 

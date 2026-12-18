@@ -216,6 +216,23 @@ impl BindingTable {
         self.free.push(id.index as usize);
         Ok(())
     }
+
+    /// Drop every binding that targets `node`. The runtime calls this when a
+    /// node or subtree is removed so a removed node cannot leave a live
+    /// binding behind (and its slot is released for reuse).
+    pub(crate) fn remove_for_node(&mut self, node: NodeId) {
+        for (index, slot) in self.slots.iter_mut().enumerate() {
+            let targets_node = slot
+                .binding
+                .as_ref()
+                .is_some_and(|binding| binding.node == node);
+            if targets_node {
+                slot.binding = None;
+                slot.generation = slot.generation.wrapping_add(1);
+                self.free.push(index);
+            }
+        }
+    }
 }
 
 pub(crate) enum BindingStep {

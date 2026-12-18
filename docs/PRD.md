@@ -5,7 +5,7 @@
 | 文档版本 | v0 基线（accepted） |
 | 日期 | 2026-12-18 |
 | 产品名 | **Bevy Embedded UI**（仓库代号 `ebevy`） |
-| 当前实现状态 | 0001–0002 完成，0003 进行中；详见 [STATUS](STATUS.md) |
+| 当前实现状态 | 0001–0003 完成（各自定义的切片）；0004–0006 尚未开始；详见 [STATUS](STATUS.md) |
 | 依据 | [vut / mirui 调研与设计报告](research/bevy-embedded-ui-research-and-design.md)、[决策记录 0001](decisions/0001-v0-direction.md) |
 
 本文定义**产品要解决的问题、目标用户、范围与验收语义**。技术契约见 [architecture](architecture/README.md)，
@@ -124,7 +124,8 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 6. flush/end 失败 → damage 保留，重试成功后才确认；
 7. content loss / transient surface → 触发全屏重绘。
 
-> 当前状态：0001–0002 完成，0003 的增量链路已有实现与测试（见 [STATUS](STATUS.md)）；
+> 当前状态：0001–0003 完成，0003 的增量链路（失效分层、damage、Surface 事务重试、最小
+> revision 绑定、结构变化、v0 视口裁剪规则）已有实现与测试（见 [STATUS](STATUS.md)）；
 > 0004–0006 尚未开始。上面是 v0 的验收目标，不是此刻已全部完成的能力宣称。
 
 ---
@@ -151,7 +152,7 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 | FR-13 | 绑定/响应式更新（最小 revision 机制） | P1 | 值不变不失效；变更门控；不引入通用 Computed/Effect 图作为 v0 前提。0003–0004 |
 | FR-14 | 输入、命中、焦点、基本交互 | P1 | 输入队列有界；先 ensure_layout 再 hit-test；按钮 press/release；Tab 顺序。0005 |
 | FR-15 | 首个有状态控件（Slider 或等价）作为验证 | P1 | 通过值变化验证交互→状态→增量更新闭环。0005 |
-| FR-16 | 明确的内存预算与错误 | P1 | 节点、深度、绑定、事件、脏区、draw command、文本缓存的配置项与超限错误。0003/0006 |
+| FR-16 | 明确的内存预算与错误 | P1 | 节点、深度、绑定、事件、脏区、draw command、文本缓存的配置项与超限错误。0003 已有节点/绑定/damage 上限并记录其余归属；事件 0005；深度/draw command 0006 |
 | FR-17 | 诊断与证据：damage/flush/layout 计数、测试快照 | P1 | counters、golden hash、无变化零 flush 的自动断言。0002–0006 |
 | FR-18 | ESP32-S3 参数的主机模拟 | P1 | RGB565、有限传输缓冲、局部窗口 flush；不当作实板证据。0006 |
 | FR-19 | 后续文字系统（CJK、整形、IME、字形缓存） | P2 | 独立文本里程碑，不阻塞 0001–0005；须有自己的预算与失败语义。 |
@@ -233,7 +234,7 @@ app.ui(|ui| {
 | --- | --- | --- |
 | 0001 | 契约与可行性 | 决策记录、workspace、core 基础、Taffy no_std 适配 |
 | 0002 | CPU 垂直切片 | 软件渲染、基本 widget、快照与 golden |
-| 0003 | 增量运行时 | layout/paint 失效、damage、Surface 事务、重试语义；**当前进行中** |
+| 0003 | 增量运行时 | layout/paint 失效、damage、Surface 事务、重试语义；**已完成（本切片）** |
 | 0004 | Bevy 集成 + 声明式 API | `bevy_embedded_ui` 插件、调度、句柄、builder |
 | 0005 | 输入 / 焦点 / 交互 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
 | 0006 | 嵌入式加固 / 首板 | 全套预算、ESP32-S3 模拟、实板 gate |
@@ -279,3 +280,4 @@ app.ui(|ui| {
 ## 11. 变更记录
 
 - 2026-12-18：初版。根据已接受的调研报告与决策记录 0001 建立产品边界、v0 目标、FR/NFR 与验收原则；与当前 0001–0002 实现、0003 进行中的状态保持一致。
+- 2026-12-18：0003 完成其清单（绑定/revision、v0 clip 规则、结构与溢出测试、`UiLimits` 归属决定），状态同步为 0001–0003 完成；未实现的预算与 clip 能力在 [STATUS](STATUS.md) 明确列出。

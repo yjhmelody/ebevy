@@ -41,10 +41,19 @@ assert_eq!(fb.rgb_at(0, 0).is_some(), true);
   damaged regions through the surface.
 - `Surface` is synchronous in v0: the `PixelWindow` borrow must not be stored.
   Asynchronous DMA needs a separate submit/completion protocol so buffer
-  ownership is explicit; it is not pretended here.
+  ownership is explicit; it is not pretended here. A failed `begin` starts no
+  transaction and is not followed by `abort`; `abort` is for a `flush`/`end`
+  failure after a successful `begin`.
 - `Persistence::Transient` means any damage requires a full-frame repaint.
   `Surface::needs_redraw` reports content loss and does not consume the request.
 - Fill/stroke are integer rectangles; no rounded corners, shadows, gradients,
   images or antialiasing yet. A pixel format is chosen when the target is made.
+- Clipping is the rasterizer's clip stack: the root clip is the target, each
+  `PushClip` intersects with its parent and `PopClip` restores it. The v0 widget
+  runtime pushes one clip per damage region and does **no ancestor clipping**;
+  overflowing children are still drawn at their own viewport-clipped bounds (see
+  the `embedded_ui_widgets` README). Damage clipping is only to the viewport.
 - Each target allocates `width * height * bytes_per_pixel`. Damage bound
-  capacities live in `embedded_ui_core::DirtyRegions`, not here.
+  capacities live in `embedded_ui_core::DirtyRegions`, not here. The per-region
+  `DrawList` is still an unbounded `Vec`; the draw-command budget belongs to
+  0006 hardening and is not implemented yet.

@@ -101,6 +101,11 @@ fn map_style(style: &LayoutStyle, visible: bool) -> Style {
 /// layout-dirty. Taffy's own cache handles unchanged internals; the adapter
 /// currently rebuilds its mirror tree, which is the simple and correct v0
 /// baseline.
+///
+/// The pass is two-phase: every fallible engine call and every new rectangle
+/// is computed first, and only then are the bounds written back to the tree.
+/// A failed pass therefore leaves the previous bounds, the pending layout
+/// changes and the dirty flag untouched, so the caller can retry.
 pub fn compute_layout<D>(tree: &mut UiTree<D>, viewport: LogicalSize) -> Result<(), LayoutError> {
     let Some(root) = tree.root() else {
         return Err(LayoutError::NoRoot);
@@ -188,7 +193,11 @@ pub fn compute_layout<D>(tree: &mut UiTree<D>, viewport: LogicalSize) -> Result<
             layout.size.height.max(0.0),
         );
         absolute[id.index()] = rect;
-        tree.set_layout_bounds(id, rect)
+    }
+
+    // Everything fallible has succeeded; apply the new bounds in one pass.
+    for &id in &reachable {
+        tree.set_layout_bounds(id, absolute[id.index()])
             .map_err(|_| LayoutError::NoRoot)?;
     }
 
@@ -267,5 +276,47 @@ mod tests {
         tree.set_visible(child, false).unwrap();
         compute_layout(&mut tree, LogicalSize::new(100.0, 100.0)).unwrap();
         assert_eq!(tree.bounds(child).unwrap(), LogicalRect::ZERO);
+    }
+
+    #[test]
+    fn failed_layout_keeps_previous_bounds_and_dirty_state() {
+        let mut tree = UiTree::new(8);
+        let root = tree.add((), style(FlexDirection::Column)).unwrap();
+        tree.set_root(root).unwrap();
+        let child = tree
+            .add((), LayoutStyle::default().width_px(20.0).height_px(10.0))
+            .unwrap();
+        tree.append_child(root, child).unwrap();
+        compute_layout(&mut tree, LogicalSize::new(100.0, 80.0)).unwrap();
+        let root_bounds = tree.bounds(root).unwrap();
+        let child_bounds = tree.bounds(child).unwrap();
+        assert_ne!(root_bounds, LogicalRect::ZERO);
+        assert_ne!(root_bounds, child_bounds);
+        tree.take_layout_changes();
+
+        // Make `child` the root and drop it again. `root` stays alive as an
+        // orphan with its old geometry, and the tree now has no root.
+        tree.set_root(child).unwrap();
+        tree.remove_subtree(child).unwrap();
+        assert_eq!(tree.root(), None);
+        assert!(tree.layout_dirty());
+        tree.take_layout_changes();
+
+        assert!(matches!(
+            compute_layout(&mut tree, LogicalSize::new(100.0, 80.0)),
+            Err(LayoutError::NoRoot)
+        ));
+        assert_eq!(tree.bounds(root), Some(root_bounds));
+        assert!(tree.take_layout_changes().is_empty());
+        assert!(
+            tree.layout_dirty(),
+            "a failed pass must keep layout pending for retry"
+        );
+
+        // The same live tree recovers once a root is available again.
+        tree.set_root(root).unwrap();
+        compute_layout(&mut tree, LogicalSize::new(100.0, 80.0)).unwrap();
+        assert_eq!(tree.bounds(root), Some(root_bounds));
+        assert!(!tree.layout_dirty());
     }
 }

@@ -34,22 +34,22 @@
 | --- | --- | --- | --- | --- | --- |
 | 0001 | [契约 + 可行性](0001-contracts-and-feasibility.md) | **complete** | — | 0002 | workspace、决策、core `no_std + alloc`、Taffy 0.14 适配可编译/测试 |
 | 0002 | [CPU 垂直切片](0002-cpu-vertical-slice.md) | **complete** | 0001 | 0003 | 320×240 软件渲染、基本 widget、黄金哈希、layout/render/widget 测试 |
-| 0003 | [增量运行时](0003-incremental-runtime.md) | **in_progress** | 0002 | 0004、0005 | layout/paint 分离、damage、绑定/revision、Surface 重试语义完整 |
+| 0003 | [增量运行时](0003-incremental-runtime.md) | **complete** | 0002 | 0004、0005 | layout/paint 分离、damage、绑定/revision、Surface 重试语义完整 |
 | 0004 | [Bevy 集成 + 声明式 API](0004-bevy-integration.md) | **planned** | 0003 | 0005 | `bevy_embedded_ui` 插件/调度/句柄/builder；同一 view 的 host 预览 |
 | 0005 | [输入 / 焦点 / 交互](0005-input-focus.md) | **planned** | 0004 | 0006 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
 | 0006 | [嵌入式加固 + 首板](0006-embedding-hardening.md) | **planned** | 0005 | post-v0 | 总预算/容量错误、ESP32-S3 等价模拟、测量证据、实板 gate |
 | 0007 | [Post-v0 候选池](0007-post-v0-candidates.md) | not scheduled | 各自前置 | — | 文本系统、widget 库、主题/动画、无障碍、更多后端 |
 
-## 当前 0003 的剩余项（详情见 plan）
+## 0003 完成情况
 
-- [ ] 最小 binding/revision 表（不造通用响应式图）
-- [ ] 祖先 clip 与 damage 的精确规则（当前只裁 viewport）
-- [ ] `DirtyRegions` 溢出在运行时的集成测试
-- [ ] 同值写入无变化的显式测试、结构变更/子树移动的 damage 测试
-- [ ] 绑定、事件、draw command 等上限的规划与错误路径（可拆到 0004/0006）
+- [x] 最小 binding/revision 表（不造通用响应式图）
+- [x] v0 clip 规则：damage 与 paint 只裁 viewport、无祖先 clip；溢出子节点仍绘制并 damage
+- [x] `DirtyRegions` 溢出在 `Ui::render` 运行时的集成测试
+- [x] 同值写入零工作、结构 add/remove/reparent 的 damage 与像素测试、布局失败路径
+- [x] `UiLimits` 当前字段/默认值/错误已写入文档；事件→0005，树深/draw command→0006 的归属已记录
 
-0003 的已实现部分见 [0003 实施清单](0003-incremental-runtime.md) 和
-[STATUS](../STATUS.md)。0004 尚未创建 `bevy_embedded_ui` crate。
+证据与剩余风险见 [0003 实施清单](0003-incremental-runtime.md) 和 [STATUS](../STATUS.md)。
+0004 尚未创建 `bevy_embedded_ui` crate。
 
 ## 每个 plan 的固定结构
 

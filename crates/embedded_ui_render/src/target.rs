@@ -270,6 +270,12 @@ impl<'a> PixelWindow<'a> {
         self.stride
     }
 
+    /// Origin of this window in target pixels as `(x, y)`.
+    #[inline]
+    pub fn origin(&self) -> (u16, u16) {
+        (self.origin_x, self.origin_y)
+    }
+
     /// Return the row of this window, tightly covering `width` pixels.
     pub fn row(&self, row: u16) -> Option<&'a [u8]> {
         if row >= self.height {
@@ -303,6 +309,10 @@ mod tests {
         fb.fill_rect(PhysicalRect::new(1, 1, 2, 2), Color::rgb(1, 2, 3));
         let window = fb.window(PhysicalRect::new(1, 1, 2, 2)).unwrap();
         assert_eq!(window.width(), 2);
+        assert_eq!(window.height(), 2);
+        assert_eq!(window.origin(), (1, 1));
+        assert_eq!(window.stride(), 12);
+        assert_eq!(window.format(), PixelFormat::Rgb888);
         assert_eq!(window.row(0).unwrap(), [1, 2, 3, 1, 2, 3]);
         assert_eq!(window.row(1).unwrap(), [1, 2, 3, 1, 2, 3]);
         assert!(window.row(2).is_none());

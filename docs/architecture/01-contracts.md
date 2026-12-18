@@ -19,7 +19,8 @@
 写成可执行的规则，并标注当前实现（见 [STATUS](../STATUS.md)）。
 
 > 命名说明：`NodeId`、`UiTree`、`LayoutStyle`、`DirtyRegions`、`DrawCommand`、`Surface` 是当前
-> 代码里的名字；`BindingId`、`ReactiveModel` 等是规范里的语义名，0003/0004 尚未实现绑定表。
+> 代码里的名字；`BindingId` 已在 0003 的 `embedded_ui_widgets::binding` 实现（只覆盖 text/fill）。
+> `ReactiveModel` 只是规范里的语义名，v0 没有通用响应式图。
 
 ---
 
@@ -35,7 +36,8 @@
 - 树按「父 → 子」拥有节点；子节点有序。每个节点有一个 `LayoutStyle`、可见性、可选的测量尺寸
   （叶子由文本/图标测量提供）、一个布局后的 `LogicalRect`，以及由调用者泛型提供的 `D` 数据。
 - 节点总数有上限（`UiTree::new(max_nodes)`），超限返回 `TreeError::Capacity`。删除子树、重挂
-  子节点、环检测都必须正确维护父子关系。
+  子节点、环检测都必须正确维护父子关系。当前 root 不能被 `append_child` 变成子节点
+  （`TreeError::RootCannotBeChild`）；更换 root 只能走 `set_root`。
 - 修改会失效：
   - 样式/测量/可见性/结构改变 → **Layout 失效**；
   - 仅外观改变（颜色等） → **Paint 失效**，不改变布局输入；
@@ -50,6 +52,9 @@
   `LayoutChange`、`TreeError`、`append_child`、`remove_subtree` 等。
 - [style.rs](../../crates/embedded_ui_core/src/style.rs)：`LayoutStyle` 的 v0 子集。
 - 通过 `data_mut` 修改数据后，由 `Ui` 的 setter 负责 `set_measured_size`/`mark_paint_dirty`。
+- 结构 API（widgets 层）：`Ui::remove_subtree` 删除叶或整棵子树（全屏重绘、释放相关绑定、旧
+  id 失效）；`Ui::reparent` 移动已有子树（旧/新 bounds damage + 被移动子树 paint 失效，
+  cycle/root 错误不改状态）；`UiTree::append_child` 对 root 返回 `TreeError::RootCannotBeChild`。
 - **尚未实现**：树深上限（目前只有节点数上限）、子节点数量上限、移除子树时保存旧几何做局部
   damage 的精细方案。
 
@@ -59,6 +64,9 @@
 2. 父节点必须先存在，成环的 `append_child` 返回 `TreeError::Cycle`。
 3. 容量超限是错误，不是 panic，也不得静默替换旧节点。
 4. 删除子树、结构变化后，下一次渲染不能留下旧子树像素（当前通过全屏请求保守保证）。
+5. 当前 root 不能被挂到别的节点下；`append_child` 返回 `RootCannotBeChild` 且父子关系不变。
+6. 结构变化的 damage：新增节点覆盖新 bounds；删子树请求全屏；重挂覆盖每个变化节点的
+   old ∪ new bounds，并重绘被移动子树（`incremental.rs` 的 structural 用例）。
 
 ---
 
@@ -88,18 +96,25 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
 
 ### 旧式与目标 API
 
-当前 0002/0003 的可用 API 是显式 setter：`Ui::set_text`、`Ui::set_fill`。这是刻意的最小基座：
-它让失效/绘制语义先跑通，避免一开始就造响应式框架。
+显式 setter 是最小基座：`Ui::set_text`、`Ui::set_fill` 让失效/绘制语义先跑通，避免一开始就造
+响应式框架。0003 已在这之上补齐最小的 revision 绑定表：`bind_text`/`bind_fill` 返回
+`BindingId`，`update_text`/`update_fill(binding, revision, value)` 先按 revision 门控，再按值
+相等门控，变化时走同一套 `set_text`/`set_fill` 路径；绑定不复制第二份属性存储。
 
-目标 API 是 revision 绑定（0003 尾部 + 0004）：应用可以声明「这段文字跟随温度资源」，运行时只
-对变化源求值。Bevy 侧优先用 `Changed<Resource>` / `Changed<Component>` 或显式 dirty 位，
-不要求用户理解 ECS 的 tick 细节。声明式 builder 可以在此之上提供 `.bind(...)` 糖。
+0004 再把绑定接到 Bevy：应用可以声明「这段文字跟随温度资源」，运行时只对变化源求值。
+Bevy 侧优先用 `Changed<Resource>` / `Changed<Component>` 或显式 dirty 位，不要求用户理解
+ECS 的 tick 细节。声明式 builder 可以在此之上提供 `.bind(...)` 糖。
 
-### 当前缺口
+### 当前实现与缺口
 
-- 未实现 `BindingId` / binding table / revision 记录；0003 进行中。
-- Bevy 集成层未实现，因此目前没有 `Changed<T>` 适配器；见 [plans/0003](../plans/0003-incremental-runtime.md)
-  与 [plans/0004](../plans/0004-bevy-integration.md)。
+- 已实现（0003）：`BindingId` 代际表、`BindingProperty::{Text, Fill}`、source revision 门控、
+  值相等门控、`BindingUpdate::{SameRevision, Unchanged, Applied}`、`remove_binding` 代际失效，
+  以及容量上限 `UiLimits.max_bindings`（默认 64）。`remove_subtree` 会释放指向被删节点的绑定，
+  `reparent` 保留绑定。测试见 [bindings.rs](../../crates/embedded_ui_widgets/tests/bindings.rs)。
+- Bevy 集成层未实现，因此目前没有 `Changed<T>` 适配器；见
+  [plans/0004](../plans/0004-bevy-integration.md)。
+- 当前只绑定 text 与 fill；visibility/尺寸等属性未纳入，浮点 NaN 规则只对 fill（`Color`）与
+  `&str` 相等有效，没有通用对象 revision 掩码。
 - 没有 Computed/派生缓存和异步资源等待；这些不属于 v0 承诺。
 
 ---
@@ -127,18 +142,23 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
   矩形（`PhysicalRect::from_logical`：origin 向下取整，far edge 向上取整，再裁剪到 viewport）。
   之后的 Damage、Surface、DMA 只用整数矩形。不要在另外一层使用不同的取整。
 - **失败**：无根、Taffy 错误等返回 `LayoutError`；失败的一帧不得替换为「布局成功」状态，也不
-  得用过期几何派发空间输入。旧的 bounds 保留到布局成功。（当前实现：错误直接从 `Ui::sync` 返回。）
+  得用过期几何派发空间输入。旧的 bounds 保留到布局成功。当前实现是**两阶段提交**：所有
+  Taffy 查询与新矩形先算完，只有全部成功后才写回 bounds、记录 `LayoutChange` 并清除
+  `layout_dirty`；失败时 `Ui::sync` 返回 `UiError::Layout`，damage 未被追加，dirty 状态保留
+  供重试。（当前唯一可触发的错误是 `NoRoot`；Taffy `Engine` 错误没有注入入口，由两阶段
+  结构保证不部分写回，未做错误注入测试。）
 - **深度/节点限制**：节点数当前有 `UiTree::new(max_nodes)` 上限；树深限制是 0006 的安全项
   （Taffy 递归）。
 
 ### 当前实现
 
 - [layout.rs](../../crates/embedded_ui_core/src/layout.rs)：`compute_layout`、`LayoutError`。
-  每次调用收集可达节点、建 Taffy 镜像、`compute_layout_with_measure`、回写 bounds、记录
-  `LayoutChange` 并清除 `layout_dirty`。
+  每次调用收集可达节点、建 Taffy 镜像、`compute_layout_with_measure`，再分两阶段计算并写回
+  bounds、记录 `LayoutChange`，成功后才清除 `layout_dirty`。
 - [geometry.rs](../../crates/embedded_ui_core/src/geometry.rs)：`LogicalRect` 与
   `PhysicalRect::from_logical`。
-- 主要测试：padding/gap、测量叶子、hidden 节点零 bounds、逻辑→物理取整和裁剪。
+- 主要测试：padding/gap、测量叶子、hidden 节点零 bounds、逻辑→物理取整和裁剪、布局失败
+  保留旧 bounds 与 dirty 状态（`failed_layout_keeps_previous_bounds_and_dirty_state`）。
 
 ### 尚未实现 / 不要误读
 
@@ -146,7 +166,10 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
   「不因颜色变化运行布局」；`layout_runs` 表示整次 pass 的数量，不是代价。
 - 没有文本 wrapping、measure cache、基线、行高模型。
 - 没有 clip 对布局的影响（clip 目前只在 raster 层由损坏区域/命令栈表达）。
-- parent/ancestor bounds 对子节点绘制的裁剪也尚未实现；不得声称已支持。
+- **v0 没有祖先/父级 clip**：这是明确的 v0 规则，不是遗漏——溢出父级的子节点按自己的
+  viewport 裁剪后 bounds 绘制并进入 damage；详见 §D、§E 与
+  [03-rendering-memory-text §1.3](03-rendering-memory-text.md)。祖先 clip / 滚动 clip 留给
+  0009 与 0011，届时 damage 与 paint 必须共用同一套 clip 几何。
 
 ---
 
@@ -183,15 +206,21 @@ ui.set_text(...) / set_fill(...)
 ### 规范
 
 - **旧 ∪ 新**：移动、尺寸变化、文本变长变短、布局移动都要覆盖旧与新范围。被移动子树也
-  要做到完整覆盖；当前实现以每个节点的 `LayoutChange` union 计算，若父容器移动可能覆盖
-  到子节点各自的 change（值得加入测试）。
-- **裁剪**：先裁到视口（及未来祖先 clip/滚动区域）；屏幕外不进入 damage。paint 和 damage
-  必须使用同一套裁剪几何，避免漏画/过画边界像素。
+  要做到完整覆盖。当前实现为每个 bounds 变化的节点记录 `LayoutChange` 并累计 old ∪ new，
+  所以父容器移动时，子树里每个移动的节点都会贡献自己的旧/新矩形；文本变长导致兄弟移动
+  与 reparent 移动子树都有测试（`text_measure_change...`、`reparent_moves...`）。
+- **裁剪**：v0 的 damage 只裁到视口（`PhysicalRect::from_logical`）；屏幕外不进入 damage。
+  paint 与 damage 共用同一套逻辑→物理取整和视口裁剪。**v0 没有祖先 clip**：溢出父级的
+  子节点按它自己的 bounds 绘制并进入 damage，不得静默跳过；paint 遍历不能因为祖先或节点
+  自身不与 damage 区域相交就剪掉其子树。祖先/圆角/滚动 clip 属于后续计划（0009/0011），
+  加入时必须同时修改 damage 与 paint。
 - **有界**：`DirtyRegions<N>` 使用固定数组；满了选择合并（重叠、邻接或最少增加面积的
   并集），**绝不丢弃**。合并可能多画像素（额外 overdraw），这是用画面积换内存/区域数量。
   当前实现 `DirtyRegions<8>` 在 `Ui::render` 中使用；`N=0` 只是防御性 debug 断言，不属于支持配置。
 - **确认**：只有 `Surface::end()` 成功才清空 damage。`begin` 失败、任意 `flush` 失败、
-  `end` 失败一律保留。`abort` 后已写像素不回滚，但 damage 仍会被重试覆盖；不能假设半帧成功。
+  `end` 失败一律保留。`begin` 失败表示事务尚未开始，Runtime **不调用 `abort`**（没有需要
+  释放的半帧）；`begin` 成功后的 `flush`/`end` 失败才调用 `abort`。`abort` 后已写像素不回滚，
+  但 damage 仍会被重试覆盖；不能假设半帧成功。
 - **Content loss**：`Surface::needs_redraw()` 是查询，不是消费；Add full viewport damage；
   只有本轮成功提交才清除。它和「有 damage」是两回事。
 - **持久性**：`Persistence::Persistent` 可复用上一帧像素；`Transient` 有 damage 即全屏重绘。
@@ -205,18 +234,20 @@ ui.set_text(...) / set_fill(...)
 
 - [damage.rs](../../crates/embedded_ui_core/src/damage.rs)：`DirtyRegions<N>`、容量、合并和裁剪。
 - [ui.rs](../../crates/embedded_ui_widgets/src/ui.rs)：`Ui::sync`（消费失效为 damage）、
-  `Ui::paint_damage`（按 damage 画）、`Ui::render`（Surface 事务 + 成功确认 + 失败保留）。
+  `Ui::paint_damage`（按 damage 画；不因祖先不交区域而剪枝）、`Ui::render`（Surface 事务 +
+  成功确认 + 失败保留）、`remove_subtree`/`reparent` 的结构失效。
 - 测试：[incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs) 覆盖全屏首帧、
-  等宽文本局部重绘、仅颜色改不布局、测量变更、失败重试、`needs_redraw`、transient。
+  等宽文本局部重绘、仅颜色改不布局、测量变更与兄弟移动、失败重试、`needs_redraw`、transient、
+  同值写入零工作、结构 add/remove/reparent 的 damage 与像素、`DirtyRegions<8>` 经由
+  `Ui::render` 的溢出覆盖、溢出子节点绘制、布局失败路径。
 
-### 0003 还缺的东西
+### 0003 之后仍未覆盖的东西
 
-- Binding/revision 表（见 B）。
-- 祖先 clip / 滚动区域与 damage 的精确关系；当前只按 viewport 裁剪。
-- 子节点变化后父/祖先移动矩形覆盖的专项测试；stack 深度/断言的统一错误边界。
-- 全链路分配计数和 draw command/事件/绑定上限的错误行为（0006）。
-- `DirtyRegions` 的 overflow **集成级**测试（core 的单元测试已有满时合并）；
-  当前未在 `Ui::render` 路径构造真实区域溢出的用例。
+- 祖先 clip / 滚动区域与 damage 的精确关系：0003 明确 v0 不做（见上），由 0009/0011 实现。
+- 事件队列、action 队列与 `ensure_layout` 的空间输入顺序（0005）。
+- 全链路分配计数、draw command / 事件 / 树深上限与错误行为（0006）；当前只有
+  `max_nodes`、`max_bindings` 与编译期 `DirtyRegions<8>`。
+- damage 合并后的 overdraw 面积、`flushed_bytes` 之外的流量的测量（0006）。
 
 ---
 
@@ -228,8 +259,9 @@ ui.set_text(...) / set_fill(...)
 ### 规范
 
 - **两段式**：
-  1. **Paint traversal**：仅访问与当前 damage 区域相交的可见子树，按绘制顺序（父先/子后）产生
-     带裁剪的 `DrawCommand`。必须处理祖先背景、clip 栈、可见性；不相关节点不产生命令。
+  1. **Paint traversal**：按绘制顺序（父先/子后）遍历可见树，只有 bounds 与当前 damage 区域
+     相交的节点才产生带裁剪的 `DrawCommand`。**v0 无祖先 clip**：即使节点或祖先不与区域相交，
+     也必须继续遍历子节点，否则溢出内容会被漏画；不可见节点及其子树跳过。
   2. **Rasterize**：软件光栅器消费命令，只写目标缓冲的 damage 区域。
 - **DrawCommand** 是临时 scratch，不是持久状态。文本命令借用树拥有的字符串，不在每条命令里
   重新分配 `String`；`DrawList` 可复用。当前实现每个 damage 区域新建 `DrawList`/部分 Vec
@@ -237,8 +269,11 @@ ui.set_text(...) / set_fill(...)
 - **v0 命令集**：`FillRect`、`StrokeRect`、`Text`、`PushClip`、`PopClip`。像素格式至少
   RGB565 / RGB565Swapped / RGB888 / RGBA8888。首版不做圆角、渐变、阴影、图片、抗锯齿。
 - **绘制顺序**：当前为树的先序（父、子）。z-index/排序是后续扩展；不能在未定义前依赖。
-- **裁剪**：当前 rasterizer 的 clip 栈以 damage 区域为根 clip；父节点 bounds 裁剪尚未实现。
-  damage 与 paint 使用同一 viewport 和 `PhysicalRect::from_logical`。
+- **裁剪**：rasterizer 的 clip 栈以 damage 区域为根 clip；widget 的 paint traversal 为每个
+  damage 区域 push 这一个 clip，没有祖先/父级 clip。damage 与 paint 使用同一 viewport 和
+  `PhysicalRect::from_logical`。测试 `v0_clip_rule_paints_and_damages_overflowing_children`
+  固定了这个规则：一个完全位于父 bounds 之外的子节点仍被绘制，其 fill 更新只 damage 自身
+  矩形并正确重绘。祖先/圆角/滚动 clip 留给 0009/0011。
 - **背景与持久性**：v0 要求 root 的背景覆盖视口；每个 damage 区域按 paint 顺序重绘 root
   background 和相交内容，因此不读取旧像素也能覆盖旧内容。如果 root 不覆盖视口，必须显式
   处理清屏/背景，否则会留下旧像素。该要求应在 UI API 层明确/断言。
@@ -257,7 +292,8 @@ ui.set_text(...) / set_fill(...)
 
 ### 非目标/未验证
 
-- 未实现图像、渐变、圆角、阴影、AA；未实现 clip by ancestor、z-order、滚动。
+- 未实现图像、渐变、圆角、阴影、AA、z-order、滚动；祖先/父级 clip 按 v0 规则明确不做
+  （溢出子节点仍绘制并 damage），由 0009/0011 补齐。
 - 文本是 8×8 bitmap，不是字体系统；见下一份文档。
 - 未测量绘制命令数、分配峰值或 raster 耗时。
 
@@ -281,8 +317,9 @@ trait Surface {
 }
 ```
 
-- **帧事务**：`begin → 0..N flush → end`；失败调用 `abort`。`end` 成功才算一帧提交成功；
-  只有这时 Runtime 才能确认 damage。
+- **帧事务**：`begin` 成功 → `0..N flush → end`；`flush`/`end` 失败调用 `abort`。`begin`
+  本身失败时事务未开始，**不调用 `abort`**：damage 保留，下一次尝试从 `begin` 重新开始。
+  `end` 成功才算一帧提交成功；只有这时 Runtime 才能确认 damage。
 - **PixelWindow**：给出 `data`、`stride`、`format`、origin、尺寸，并可用 `row(i)` 取某一行的
   连续字节。驱动不需要从「整块 buffer + 区域」自己猜 stride/字节序。这是对 mirui
   `FramebufSurface` 的明确改进。
@@ -293,8 +330,8 @@ trait Surface {
   内容丢失查询，不消费请求；成功的 `end` 才清除。
 - **尺寸、格式、裁剪**：Surface 报告物理/逻辑尺寸、scale、像素格式；`flush` 的 region 是
   物理像素坐标，Runtime 负责逻辑→物理与 clip。
-- **错误**：`begin/flush/end` 返回可处理错误；失败后 damage 保留供重试。`abort` 不代表
-  像素回滚。
+- **错误**：`begin/flush/end` 返回可处理错误；失败后 damage 保留供重试。`begin` 失败不调用
+  `abort`（无事务）；`begin` 成功后的 `flush`/`end` 失败调用 `abort`；`abort` 不代表像素回滚。
 - **不做**：不把焦点/输入事件解析塞进 Surface（当前 trait 没有 `poll_event`；输入适配器是
   单独契约）。未来也不要求所有 Surface 支持输入。
 
@@ -303,7 +340,8 @@ trait Surface {
 - [surface.rs](../../crates/embedded_ui_render/src/surface.rs) 定义 `Surface`、`SurfaceInfo`、
   `Persistence`、`SurfaceError`。
 - `Ui::render` 是当前的 Presenter：处理 `needs_redraw`/transient → sync → begin → paint →
-  flush → end → 清 damage；任一步失败都保留 damage。
+  flush → end → 清 damage；任一步失败都保留 damage。`begin` 失败直接返回 `UiError::Surface`，
+  不 paint/flush/end/abort；`flush`/`end` 失败调用 `abort`。
 - 测试的 `RecordingSurface` 会复制每行 `PixelWindow` 字节，验证 region/stride/origin 契约；它
   不是生产驱动。
 - **未实现**：RGB565 真实 SPI/DMA 驱动、异步 completion、双缓冲、旋转/缩放、safe area、多 surface。
@@ -317,7 +355,8 @@ trait Surface {
 
 **稳态帧（当前 v0）**：
 
-1. 宿主/应用修改状态（目前通过 `Ui` 的 setter；0003 尾部/ 0004 引入 revision 绑定）；
+1. 宿主/应用修改状态（`Ui` 的 setter，或 0003 的 `update_text`/`update_fill` revision 绑定；
+   0004 再将 Bevy `Changed<T>` 接进来）；
 2. `Ui::sync()`：若有 LayoutDirty → `compute_layout` → old/new bounds damage；再合并
    paint-dirty 节点；处理 `full_repaint`；
 3. `Ui::render(target, surface)`：检查 `needs_redraw`、persistence；`begin`；
@@ -338,13 +377,21 @@ trait Surface {
 | 字体测量变化（变长） | layout 运行；旧和新矩形都被 damage 覆盖 |
 | 仅颜色/fill 变化 | layout 不运行；damage=该节点矩形 |
 | 无变化 tick | damage 为空；不 begin/flush；layout 不运行 |
+| 同值 `set_text`/`set_fill` | 同上：零 damage、零布局、零 begin/flush/end |
+| `begin` 失败 | 返回错误；damage 保留；不 flush/end/abort；重试成功才清 |
 | flush 失败 | 返回错误；damage 保留；abort；重试成功才清 |
 | end 失败 | 同上 |
 | `needs_redraw` | 全屏 damage；成功提交后才清请求 |
 | Transient + 有 damage | 全屏；无 damage 仍不 flush |
 | 容量满 | 明确错误（tree）/ 合并覆盖（DirtyRegions）|
-| 删除/重建节点 | 旧 NodeId 失效；不留下旧像素（当前全屏保守）|
+| `DirtyRegions<8>` 溢出 | 12 个不相邻变化合并为 8 区，逐块覆盖、flush、像素正确 |
+| 添加节点 | 新 bounds 被 damage；新节点覆写旧像素后画面正确 |
+| 删除/删除子树 | 旧 NodeId 失效；全屏重绘；旧像素被 root 背景覆盖，绑定被释放 |
+| 重挂（reparent） | 旧/新位置都 damage；旧位置恢复旧父背景；不降级成全屏 |
+| 溢出子节点 | 父 bounds 外的子节点仍被绘制；其 damage 与重绘正确，不被祖先剪枝 |
+| 布局失败 | `Layout(NoRoot)`；无 begin/flush/end；damage/dirty/旧 bounds 保留，可重试/重建 |
 
 当前已覆盖的测试见 [incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs) 与
-各 crate 的单元测试；尚未覆盖的列在 [STATUS](../STATUS.md) 与
+[bindings.rs](../../crates/embedded_ui_widgets/tests/bindings.rs) 以及各 crate 的单元测试；
+未验证项与后续归属列在 [STATUS](../STATUS.md) 与
 [plans/0003](../plans/0003-incremental-runtime.md)。

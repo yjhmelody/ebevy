@@ -216,3 +216,66 @@ fn binding_capacity_is_explicit() {
     // A default UiLimits allows at least one binding on a text node.
     assert!(ui.bind_text(temperature).is_ok());
 }
+
+#[test]
+fn removing_a_subtree_releases_its_bindings() {
+    let (mut ui, card, temperature) = build_dashboard();
+    let text_binding = ui.bind_text(temperature).unwrap();
+    let fill_binding = ui.bind_fill(card).unwrap();
+    assert_eq!(ui.binding_count(), 2);
+
+    ui.remove_subtree(card).unwrap();
+    assert_eq!(
+        ui.binding_count(),
+        0,
+        "bindings that target removed nodes must be released with the subtree"
+    );
+    assert!(matches!(
+        ui.update_text(text_binding, 1, "x"),
+        Err(UiError::Binding(BindingError::Unknown(id))) if id == text_binding
+    ));
+    assert!(matches!(
+        ui.update_fill(fill_binding, 1, Color::WHITE),
+        Err(UiError::Binding(BindingError::Unknown(id))) if id == fill_binding
+    ));
+
+    // Reusing the released slots produces new generations; old ids stay
+    // invalid and the table does not leak capacity.
+    let root = ui.tree().root().unwrap();
+    let label = ui.text(root, "fresh").unwrap();
+    let fresh = ui.bind_text(label).unwrap();
+    assert_ne!(fresh, text_binding);
+    assert_ne!(fresh, fill_binding);
+    assert_eq!(ui.binding_count(), 1);
+}
+
+#[test]
+fn reparent_keeps_bindings() {
+    let (mut ui, _card, temperature) = build_dashboard();
+    let root = ui.tree().root().unwrap();
+    let other = ui
+        .container(
+            root,
+            LayoutStyle::column().width_percent(100.0).height_px(20.0),
+        )
+        .unwrap();
+    let binding = ui.bind_text(temperature).unwrap();
+    ui.sync().unwrap();
+    ui.acknowledge_damage();
+
+    ui.reparent(temperature, other).unwrap();
+    assert_eq!(ui.binding_count(), 1, "reparent keeps the binding");
+    assert_eq!(
+        ui.update_text(binding, 1, "26.8 C").unwrap(),
+        BindingUpdate::Applied
+    );
+    ui.sync().unwrap();
+    assert_eq!(text_of(&ui, temperature), "26.8 C");
+    assert!(ui.bounds(temperature).is_some());
+    assert!(!ui.damage().is_empty());
+    assert_eq!(ui.binding_count(), 1);
+
+    // Removing the new parent still releases the binding with its subtree.
+    ui.remove_subtree(other).unwrap();
+    assert_eq!(ui.binding_count(), 0);
+}

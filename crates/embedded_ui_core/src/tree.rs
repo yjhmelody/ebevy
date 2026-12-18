@@ -82,6 +82,9 @@ pub enum TreeError {
     Capacity(usize),
     UnknownNode(NodeId),
     Cycle,
+    /// The current root cannot become a child; make another node the root
+    /// first with [`UiTree::set_root`].
+    RootCannotBeChild,
 }
 
 impl fmt::Display for TreeError {
@@ -92,6 +95,7 @@ impl fmt::Display for TreeError {
                 write!(f, "UI node {:?}/{} is not alive", id.index, id.generation)
             }
             Self::Cycle => f.write_str("attaching this child would create a cycle"),
+            Self::RootCannotBeChild => f.write_str("the UI root cannot be attached as a child"),
         }
     }
 }
@@ -277,6 +281,9 @@ impl<D> UiTree<D> {
                 return Err(TreeError::Cycle);
             }
             cursor = self.node(current)?.parent;
+        }
+        if self.root == Some(child) {
+            return Err(TreeError::RootCannotBeChild);
         }
 
         let (child_parent, same_parent) = {
@@ -471,6 +478,20 @@ mod tests {
         let child = tree.add("child", LayoutStyle::default()).unwrap();
         tree.append_child(root, child).unwrap();
         assert_eq!(tree.append_child(child, root), Err(TreeError::Cycle));
+    }
+
+    #[test]
+    fn the_root_cannot_become_a_child() {
+        let (mut tree, root) = tree_with_root();
+        let standalone = tree.add("standalone", LayoutStyle::default()).unwrap();
+        assert_eq!(
+            tree.append_child(standalone, root),
+            Err(TreeError::RootCannotBeChild)
+        );
+        assert_eq!(tree.root(), Some(root));
+        assert_eq!(tree.node(root).unwrap().parent(), None);
+        assert!(tree.node(standalone).unwrap().children().is_empty());
+        assert!(tree.is_alive(root));
     }
 
     #[test]

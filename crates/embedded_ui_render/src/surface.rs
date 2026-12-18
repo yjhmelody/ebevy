@@ -82,6 +82,10 @@ impl core::error::Error for SurfaceError {}
 pub trait Surface {
     fn info(&self) -> SurfaceInfo;
 
+    /// Begin a frame transaction. The runtime calls this once before the first
+    /// `flush`. If it returns an error, no transaction was started: the
+    /// runtime keeps the damage pending for retry and does not call
+    /// [`Self::abort`].
     fn begin(&mut self) -> Result<(), SurfaceError> {
         Ok(())
     }
@@ -95,8 +99,10 @@ pub trait Surface {
         Ok(())
     }
 
-    /// Release an unfinished frame. Already-written pixels are not rolled back,
-    /// which is why the runtime keeps the damage pending for a retry.
+    /// Release an unfinished frame after a successful [`Self::begin`] when a
+    /// later `flush` or `end` fails. Already-written pixels are not rolled
+    /// back, which is why the runtime keeps the damage pending for a retry.
+    /// Not called when `begin` itself fails, because no transaction started.
     fn abort(&mut self) {}
 
     fn persistence(&self) -> Persistence {
