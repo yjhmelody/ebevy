@@ -12,6 +12,6 @@ pub mod style;
 pub mod tree;
 
 pub use damage::DirtyRegions;
-pub use geometry::{LogicalRect, LogicalSize, PhysicalRect, PhysicalSize};
+pub use geometry::{LogicalPoint, LogicalRect, LogicalSize, PhysicalRect, PhysicalSize};
 pub use style::{AlignItems, Dimension, Edges, FlexDirection, JustifyContent, LayoutStyle};
 pub use tree::{LayoutChange, NodeId, TreeError, UiTree};

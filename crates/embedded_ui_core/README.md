@@ -22,6 +22,10 @@ Bevy, `bevy_ui`, `wgpu` or `std` dependency.
 - **Geometry** — logical `f32` rectangles convert to clipped integer
   `PhysicalRect`s at the paint boundary, clipped only to the viewport. There is
   no ancestor/parent clip in v0 (the widget runtime documents the overflow rule).
+  `LogicalPoint` and half-open `LogicalRect::contains` (0005) are the shared
+  vocabulary for hit testing: a logical point is inside when
+  `x <= point.x < right && y <= point.y < bottom`; empty rectangles contain no
+  point.
 
 ## What it does not do
 
@@ -77,7 +81,8 @@ design; the caller owns all mutation.
   least-area union is chosen. A future overflow policy may coalesce to the bounding
   box, but only if that is measured and tested.
 - Limits implemented here are the node count (`UiTree::new(max_nodes)` /
-  `UiLimits.max_nodes`). Tree depth, event queues, draw-command counts and text
-  caches are not limited here yet; their planning ownership is recorded in
-  `docs/plans/0003-incremental-runtime.md` (events 0005, depth/draw commands
-  0006, text cache 0008).
+  `UiLimits.max_nodes`). Tree depth, draw-command counts and text caches are not
+  limited here yet; their planning ownership is recorded in
+  `docs/plans/0003-incremental-runtime.md` (depth/draw commands 0006, text cache
+  0008). Event/action queues are bounded by `UiLimits.max_events` in
+  `embedded_ui_widgets` (0005); they are runtime, not core, state.

@@ -4,9 +4,17 @@
 
 //! The shared dashboard view: structure, styles, text and action tags only.
 
+pub mod settings;
+
 use embedded_ui_core::{Edges, LayoutStyle, NodeId};
 use embedded_ui_render::Color;
 use embedded_ui_widgets::{ActionId, UiBuilder, UiError};
+
+pub use settings::{
+    ACTION_APPLY, ACTION_LOCKED, ACTION_RESET, ACTION_VOLUME, INITIAL_VOLUME, INITIAL_VOLUME_TEXT,
+    STATUS_APPLIED, STATUS_IDLE, STATUS_RESET, SettingsView, VOLUME_MAX, VOLUME_MIN, VOLUME_STEP,
+    settings_view,
+};
 
 /// Action tag attached to the Refresh button.
 pub const ACTION_REFRESH: ActionId = ActionId(1);

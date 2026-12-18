@@ -8,6 +8,12 @@ updated: "2026-12-18"
 
 # 0004 · Bevy 集成与声明式 API
 
+> 后续状态（2026-12-18）：0005 已完成。`UiSet::Input` 现在包含 `bevy_input` 适配器，
+> action 队列容量已移入 `UiLimits::max_events`，`UiAction` 增加了 `ValueChanged`。本文中
+> 「输入留给 0005」「固定 16」「Input 为空」等句子描述的是 0004 完成时的边界；当前行为
+> 以 [STATUS](../STATUS.md)、[0005 plan](0005-input-focus.md) 与
+> [architecture/02](../architecture/02-bevy-integration.md) 为准。
+
 ## 目标
 
 在 0003 的增量 Runtime 上增加 `bevy_embedded_ui`：

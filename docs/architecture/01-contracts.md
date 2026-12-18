@@ -124,9 +124,12 @@ Runtime 的 0003 绑定判定；声明式 builder（`UiBuilder`）返回 `NodeId
 - 当前只绑定 text 与 fill；visibility/尺寸等属性未纳入，浮点 NaN 规则只对 fill（`Color`）与
   `&str` 相等有效，没有通用对象 revision 掩码。
 - 没有 Computed/派生缓存和异步资源等待；这些不属于 v0 承诺。
-- 语义 action 路径（0004）：`UiAction::Click(NodeId)` + 每节点不透明 `ActionId` + 固定容量
-  16 的队列；Bevy adapter 在 Actions 阶段 drain 成 `UiActionEvent`（observer）与
-  `UiActionMessage`（buffered）。输入/焦点/hit-test 与 `ValueChanged` 等仍在 0005。
+- 语义 action 路径（0004 + 0005）：`UiAction::{Click(NodeId), ValueChanged(NodeId, f32)}` +
+  每节点不透明 `ActionId` + 由 `UiLimits::max_events` 约束的队列（0004 的固定 16 已移除）。
+  Bevy adapter 在 Actions 阶段 drain 成 `UiActionEvent`（observer）与
+  `UiActionMessage`（buffered）。`Click` 来自按钮释放/Enter/Space；`ValueChanged` 来自
+  Slider 指针拖动/键盘步进（只在值真的改变时）。输入归一化、hit-test、capture、焦点与
+  键盘规则见 §I；widget 仍不保存闭包。
 
 ---
 
@@ -238,8 +241,10 @@ ui.set_text(...) / set_fill(...)
   无 damage 的帧仍不 flush。
 - **空闲**：没有输入、绑定变化或失效时，不 layout、不 paint、不 flush。宿主决定何时调用；
   Runtime 不拥有主循环。
-- **事件顺序（0005 前需固定）**：空间输入前必须保证布局新鲜（`ensure_layout`）；布局失败
-  不派发空间事件。事件处理导致的失效在同一帧的 settle 中处理，不无限循环。
+- **事件顺序（0005 已固定）**：`process_events` 先 `ensure_layout`（= `sync`）；布局失败
+  返回 `Layout` 错误、不消费事件、不派发任何输入，事件留待重试。事件 FIFO 单次处理、
+  不重入、不产生新事件；hover/pressed/focus/slider 值只标 Paint，由同一帧的 `sync` 进入
+  damage。详见 §I。
 
 ### 当前实现映射
 
@@ -285,6 +290,9 @@ ui.set_text(...) / set_fill(...)
   `PhysicalRect::from_logical`。测试 `v0_clip_rule_paints_and_damages_overflowing_children`
   固定了这个规则：一个完全位于父 bounds 之外的子节点仍被绘制，其 fill 更新只 damage 自身
   矩形并正确重绘。祖先/圆角/滚动 clip 留给 0009/0011。
+- **hit-test 与 paint 对齐（0005）**：命中沿用同一套 v0 规则——只在逻辑视口内命中；没有
+  祖先 clip，因此溢出父 bounds 的交互子控件在自己的 bounds 内也照样被命中（与它被绘制
+  一致）。祖先 clip 落地时 hit-test 必须同时修改。详见 §I。
 - **背景与持久性**：v0 要求 root 的背景覆盖视口；每个 damage 区域按 paint 顺序重绘 root
   background 和相交内容，因此不读取旧像素也能覆盖旧内容。如果 root 不覆盖视口，必须显式
   处理清屏/背景，否则会留下旧像素。该要求应在 UI API 层明确/断言。
@@ -375,8 +383,11 @@ trait Surface {
    `paint_damage`（逐 damage 区域生成命令并光栅化）；逐区域 `flush`；`end`；成功后清 damage；
 4. 没有 damage：直接返回，不调用 Surface 的 begin/flush/end。
 
-**0005 计划的前置约束**：命中测试/焦点改变之前先 `ensure_layout`；布局失败不得用旧几何派发
-空间输入；输入事件处理引起的失效在同一帧 settle，不允许无界循环。
+**0005 的输入顺序**：输入事件由宿主/`bevy_input` 适配器送入有界队列；`process_events`
+先 `ensure_layout`（布局失败不派发、事件保留），再按 FIFO 做命中/捕获/焦点/键盘处理并产生
+语义 action；由输入引起的失效是 Paint-only，进入同一帧的 `sync` 与后续 Present。Bevy 中
+对应 `UiSet::Input → Actions → User → Bind → Layout → Paint → Present`；详见 §I 与
+[02-bevy-integration](02-bevy-integration.md)。
 
 ---
 
@@ -407,3 +418,156 @@ trait Surface {
 [bindings.rs](../../crates/embedded_ui_widgets/tests/bindings.rs) 以及各 crate 的单元测试；
 未验证项与后续归属列在 [STATUS](../STATUS.md) 与
 [plans/0003](../plans/0003-incremental-runtime.md)。
+
+---
+
+## I. 输入、焦点与交互（0005）
+
+**职责**：把宿主归一化的输入事件变成命中、pointer capture、焦点与键盘导航，并产生语义
+action。输入语义完全属于 UI Runtime（`embedded_ui_widgets`，`no_std + alloc`），不依赖
+Bevy、窗口库或墙钟；Bevy 只是事件来源之一（`UiSet::Input`），MCU/宿主可以直接入队。
+
+### I.1 事件与队列
+
+- `UiEvent`（`embedded_ui_widgets::input`）：`PointerMove/PointerDown/PointerUp/
+  PointerCancel/PointerLeave`（`pointer: PointerId`、`position: LogicalPoint`、
+  `button: PointerButton`）、`KeyDown { key, modifiers, repeat }`、`KeyUp { key, modifiers }`。
+  `LogicalPoint` 是逻辑像素（core geometry）；**宿主负责物理→逻辑换算**，运行时不会把
+  事件坐标再乘一次 `scale`。`Key` 是 Tab/Enter/Space/Escape/四个方向键的归一化集合；
+  `KeyModifiers { shift, ctrl, alt }` 中只有 Shift 在 v0 改变行为。
+- touch 是 pointer 别名：`UiEvent::touch_start/move/end/cancel(id, …)` 构造普通 pointer
+  事件，`PointerId::touch(id) = id + 1`，鼠标是 `PointerId::MOUSE = 0`。v0 只解释主按键和
+  单个 capture；第二 pointer 的 down 在 capture 期间被忽略（无多点/手势）。
+- 队列容量是 `UiLimits::max_events`（默认 32），**同时**约束输入事件队列与语义 action
+  队列；0004 的固定 `ACTION_QUEUE_CAPACITY` 已删除。超限返回
+  `UiError::Input(InputError::QueueFull { capacity })` /
+  `UiError::Action(ActionError::QueueFull { capacity })`，不静默丢弃。
+- 合并：`enqueue_event` 只把「队列末尾且同一 pointer」的连续 `PointerMove` 替换为最新
+  样本；down/up/cancel/leave/key 永不合并或重排。合并发生在容量检查之前。
+- 外部驱动 API：`Ui::enqueue_event`、`Ui::process_events`（FIFO，返回 `InputReport`）、
+  `Ui::dispatch_event`（enqueue+process）、`pending_events`/`pending_event_count`/
+  `clear_events`。`InputReport { events, layout_ran, actions_emitted, focus, hover,
+  capture }`。Core 从不轮询窗口、不读时钟、不阻塞。
+- **`ensure_layout` 先于命中**：`process_events` 在派发任何事件前调用 `ensure_layout`
+  （= `sync`；只在 layout-dirty 时跑 Taffy，并把已有 Paint/full 失效落成 damage）。
+  布局失败返回 `UiError::Layout`：**不消费事件、不派发、不改变输入状态**，事件留在队列中
+  可重试。`hit_test` 与 `focus_direction` 也先 `ensure_layout`。
+- 事件逐条处理。若某个事件要发 action 而 action 队列已满：该事件已经消费（输入状态
+  一致，例如 capture 已释放）、action 不入队、返回 `Action(QueueFull)`，剩余事件留在
+  队列。处理不重入、不产生新事件；输入导致的失效只标 Paint，同一帧的 `sync` 收进
+  damage；空闲下一帧零工作。
+- **Bevy 适配**（仅 `bevy_embedded_ui`）：`UiSet::Input` 的 `bevy_input_to_ui` 在
+  `bevy_input::InputSystems` 之后、`UiSet::Actions` 之前消费 `KeyboardInput`（物理
+  `KeyCode` 映射；modifier 取自 `Option<Res<ButtonInput<KeyCode>>>`）、`TouchInput` 与
+  左键 `MouseButtonInput`，入队并调用 `process_events`。`bevy_input` 没有绝对光标位置，
+  适配器不依赖 `bevy_window`：宿主用 `AppUiExt::set_ui_pointer_position(LogicalPoint)`
+  （记录并入队 pointer move）或 `queue_ui_event(UiEvent)` 提供；`clear_ui_pointer_position`
+  入队 pointer leave。无位置时鼠标按键 → `UiBridgeError::PointerPositionUnavailable`
+  并忽略。`MouseMotion`（物理增量）不驱动光标；触摸位置按 UI 逻辑坐标处理（宿主换算）。
+
+### I.2 Hit test 与路由
+
+命中规则（与 v0 paint 规则逐条对齐）：
+
+1. 点必须在逻辑视口内（半开区间：`x < right && y < bottom`）；视口外永远 miss。
+2. 隐藏节点跳过整棵子树；节点到根的整条链必须可见（paint 同样跳过隐藏子树）。
+3. **只有交互控件**（Button/Slider）是候选，**包括 disabled**。disabled 控件若是 topmost，
+   吸收按下：不改变焦点/capture/值、不产生 action，也不落到下方控件；非交互的
+   container/text 不遮挡下方控件。
+4. topmost = 逆向绘制顺序：后画的子节点优先于先画的兄弟与父节点；命中非交互后代时路由
+   到最近的可交互祖先。v0 交互控件没有交互子节点，因此没有通用冒泡阶段。
+5. **v0 无祖先 clip**：溢出父 bounds 的交互子控件仍按自己的 bounds 被绘制，也在那里被
+   命中；这与 0003 的 damage/paint 规则一致。将来加入祖先/滚动 clip 时 hit-test 必须一起改。
+
+API：`Ui::hit_test(&mut self, point) -> Result<Option<NodeId>, UiError>`（先
+`ensure_layout`；返回含 disabled 的 topmost 候选，调用方可用 `is_disabled` 判断）。
+命中与方向导航只读 `tree.bounds` 缓存，不重新布局。
+
+### I.3 Pointer capture 与 hover
+
+- 状态是单个 `Option<Capture { pointer, node }>`，按 `PointerId` 配对。只有
+  `PointerButton::Primary` 生效。
+- 在 enabled 交互控件上 down：设 hover、pointer focus、capture 与 pressed；Slider 立即
+  click-to-seek。空白处 down 清 hover/focus；disabled 上 down 无状态变化。
+- 捕获期间 move 只路由给捕获节点（其他 pointer 忽略）：Button 仅在指针位于自身 bounds
+  内时 pressed；Slider 拖出节点/视口仍继续并按范围 clamp。
+- Button 在节点内（且视口内）up → `Click(node)`；移出后 up → 取消。Slider 在 down/move
+  时更新值并只在值改变时发 `ValueChanged`；up 只结束 capture，不重复发。
+- `PointerLeave` / `PointerCancel`：结束 capture、清 pressed 与 hover、**不 Click**；
+  Slider 保留最后一次值。没有 capture 的 up 是 no-op。
+- 节点删除（含祖先）、隐藏、禁用时调用 `reconcile_interaction_state`：清掉悬空的
+  focus/hover/capture/pressed；之后的 up 是 no-op；禁用/删除/隐藏中途取消 capture 也不
+  Click。`remove_subtree` 已请求全屏重绘；隐藏会由 layout 的 old→zero bounds 进入 damage。
+- hover = 无 capture 时最近一次 move 的 topmost **enabled** 交互控件；disabled 不 hover；
+  移出/离开/取消/禁用/删除清 hover。hover/pressed/capture/focus 的视觉变化只
+  `mark_paint_dirty` 受影响的旧/新节点，**不触发布局**。
+
+### I.4 焦点与键盘
+
+- 可聚焦 = 可见链上、未禁用的 Button 或 Slider。tab order = 树先序（paint 顺序），
+  不需要 tab-index 表；显式 tab index 不在 v0。
+- `focus_next`/`focus_previous`：从 `None` 分别聚焦首/尾；回绕；跳过 disabled 与隐藏
+  子树；无可聚焦节点时清空并返回 `None`。Tab / Shift+Tab（Shift 反向）走同一逻辑；
+  Tab 的 repeat 被忽略。`focus_node` 对未知节点返回 `TreeError::UnknownNode`，对不可聚焦
+  节点返回 `UiError::Focus(FocusError::NotFocusable)`。
+- 方向导航（`focus_direction` / 方向键）：无焦点时聚焦首个；候选必须在请求方向的半平面
+  （贴边算前方）；评分 = 主轴 gap + 2 × 另轴 gap（区间投影重叠时 gap=0）；最小者胜，
+  平手按 tab order；不 wrap。这样全宽 Slider 可达且窄控件不会被远处按钮抢走。只读缓存
+  几何，`ensure_layout` 只在脏时跑布局。
+- 聚焦 Slider 消费 Left/Right 步进（repeat 允许；Up/Down 仍导航焦点）；Button 四向都
+  导航。repeat 对 Tab/Enter/Space/方向导航无效。
+- Enter/Space（非 repeat）在聚焦 Button 上发 `Click(node)` 并显示 pressed 直到 keyup；
+  Slider/无焦点时无动作。Escape 清焦点。焦点切换会释放 keyboard pressed。
+- **fallback**：删除焦点节点/祖先、隐藏、禁用 → 焦点清为 `None`（不悬空、不隐式转移）；
+  下一次 Tab/Shift+Tab 从首/尾重新开始。`Ui::focused()` 永远只返回可见、启用、可聚焦的
+  节点。
+- 焦点环画在节点自身 bounds 内（2 逻辑像素宽，按 scale 取整），只把旧/新焦点节点标
+  Paint 失效；Button 的 hover/pressed/disabled 同样纯 Paint。焦点与 hit-test 共用几何。
+
+### I.5 Action、视觉状态与 Slider
+
+- `UiAction::{Click(NodeId), ValueChanged(NodeId, f32)}`；`UiAction`/`UiActionEvent`/
+  `UiActionMessage` 只派生 `PartialEq`（`f32` 不再有 `Eq`）。`ActionId` 标签随 action
+  传递；Bevy 路径仍是 Actions 阶段 drain → observer `UiActionEvent` + buffered
+  `UiActionMessage`；`remove_subtree` 清理标签与队列。
+- Button：`disabled: bool` 在 widget 数据里；hover/pressed/disabled/focus 外观在 paint 时
+  由运行时状态派生（普通=基础 fill；hover 向白 14%；pressed 向黑 22%；disabled 向背景
+  62% 且文字用 `disabled_text`；focus ring 最上层）。`set_disabled` 仅 Button/Slider。
+- Slider：`SliderSpec { min, max, value, step }` + `SliderWidget`。校验（有限、`step>0`、
+  `max>min`、value 有限）失败返回 `UiError::Slider` 且不建节点；值始终 clamp 到
+  `[min,max]` 并 snap 到从 `min` 起算的最近 step；键盘越界 clamp 到边界（max 总能到达）。
+  `slider_value` / `set_slider_value`（clamp/snap、返回是否改变、Paint-only、不发 action；
+  非有限值 → `SliderError::NonFiniteValue`）。指针用与绘制相同的 10px knob 轨道映射
+  （两端各内缩半个 knob）；press 立即定位、move 拖动、越界 clamp、值改变才发
+  `ValueChanged`；键盘 Left/Right ±step；disabled 不 hover/不可聚焦/不响应且外观 disabled。
+  外观（track/fill/knob/focus ring）全部在节点自身 bounds 内，只标该节点 Paint。
+- Builder：`UiBuilder::{slider, slider_with_action, set_disabled}`；`Ui` 对应
+  `slider`/`slider_styled`/`slider_value`/`set_slider_value`/`set_disabled`/`is_disabled`/
+  `set_visible`/`focus_*`/`hit_test`/`ensure_layout`/事件 API。
+
+### I.6 当前实现与测试
+
+- [input.rs](../../crates/embedded_ui_widgets/src/input.rs)：`UiEvent` 及子类型、
+  `InputError`、`InputReport`、`NavigationDirection`。
+- [focus.rs](../../crates/embedded_ui_widgets/src/focus.rs)：`FocusError`、可见性/可聚焦
+  谓词、tab order、wrap、方向 gap 评分。
+- [ui.rs](../../crates/embedded_ui_widgets/src/ui.rs)：队列、`process_events`、hit-test、
+  capture/hover/pressed、focus 状态与 fallback、键盘处理、Slider 交互与 paint、Button/
+  Slider 视觉状态。
+- [input.rs (Bevy)](../../crates/bevy_embedded_ui/src/input.rs)：`UiPointerState`、
+  `bevy_input_to_ui`（`UiSet::Input`）。
+- [widget.rs](../../crates/embedded_ui_widgets/src/widget.rs)：`SliderSpec`/`SliderError`/
+  `SliderWidget`、`disabled`、`is_focusable`/`is_interactive`/`is_disabled`。
+- 测试：`embedded_ui_widgets/tests/{input,focus,slider}.rs`（14+5+8）、
+  `bevy_embedded_ui/tests/input.rs`（8）、`examples/interactive/tests/{demo,parity}.rs`
+  （2+1）、`examples/shared-view/tests/settings.rs`（3）。覆盖：命中/未命中/视口外、
+  capture 配对与移出取消、多 pointer 隔离、touch 别名、leave/cancel、disabled、删除/隐藏/
+  fallback、溢出子控件与 paint 一致、ensure_layout 先于 hit 与布局失败保留事件、队列上限/
+  合并/顺序、scale 2 逻辑坐标与物理 damage、Tab/Shift+Tab 回绕与跳过、方向导航、Enter/
+  Space/重复/Escape、焦点环纯 Paint、Slider 拖动/键盘/边界/禁用/ValueChanged/局部 damage、
+  Button 视觉纯 Paint、Bevy Input→Actions→绑定同帧流、布局失败后重建补发、事件/action
+  队列满写入 `UiStatus`、无光标位置报错、示例 21 步逐像素 damage 覆盖与 RGB888/RGB565
+  parity。
+- 未验证项见 [STATUS](../STATUS.md) 与 [0005 plan](../plans/0005-input-focus.md)：无 CJK/
+  IME、无手势/多点/滚轮、无显式 tab index、无 a11y、无 `bevy_window`/`bevy_winit` 光标
+  集成、无实板；祖先 clip 仍不在 v0。

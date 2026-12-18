@@ -36,7 +36,7 @@
 | 0002 | [CPU 垂直切片](0002-cpu-vertical-slice.md) | **complete** | 0001 | 0003 | 320×240 软件渲染、基本 widget、黄金哈希、layout/render/widget 测试 |
 | 0003 | [增量运行时](0003-incremental-runtime.md) | **complete** | 0002 | 0004、0005 | layout/paint 分离、damage、绑定/revision、Surface 重试语义完整 |
 | 0004 | [Bevy 集成 + 声明式 API](0004-bevy-integration.md) | **complete** | 0003 | 0005 | `bevy_embedded_ui` 插件/调度/句柄/builder；同一 view 的 host 预览 |
-| 0005 | [输入 / 焦点 / 交互](0005-input-focus.md) | **planned** | 0004 | 0006 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
+| 0005 | [输入 / 焦点 / 交互](0005-input-focus.md) | **complete** | 0004 | 0006 | 事件队列、hit-test、focus、Button 交互、首个状态控件（Slider） |
 | 0006 | [嵌入式加固 + 首板](0006-embedding-hardening.md) | **planned** | 0005 | post-v0 | 总预算/容量错误、ESP32-S3 等价模拟、测量证据、实板 gate |
 | 0007 | [Post-v0 候选池](0007-post-v0-candidates.md) | not scheduled | 各自前置 | — | 文本系统、widget 库、主题/动画、无障碍、更多后端 |
 
@@ -64,8 +64,42 @@
   使用；`host_parity` 自动比较 bounds / damage / flush 计划 / RGB565 量化像素
 - [x] README/STATUS/architecture 02 更新；`just check`（含 no_std 与 deps）通过
 
-证据与未验证项见 [0004 实施清单](0004-bevy-integration.md) 和 [STATUS](../STATUS.md)。0005 尚未开始
-（输入/focus/完整交互；`UiSet::Input` 目前为空）。
+证据与未验证项见 [0004 实施清单](0004-bevy-integration.md) 和 [STATUS](../STATUS.md)。
+
+## 0005 完成情况
+
+- [x] `UiEvent`（pointer move/down/up/cancel/leave、touch 别名、key down/up、逻辑坐标）+
+  `UiLimits::max_events`（默认 32）同时约束输入事件与 action 队列；0004 的固定
+  `ACTION_QUEUE_CAPACITY` 已移除；`InputError::QueueFull`/`ActionError::QueueFull`；
+  连续同 pointer move 合并且不改变 down/up 次序；外部驱动 API
+  （`enqueue_event`/`process_events`/`dispatch_event`）
+- [x] `ensure_layout` 先于 hit-test；布局失败不消耗事件、不派发空间输入、可重试；
+  hit-test 与 v0 paint 规则一致（可见链/topmost 逆向绘制顺序/disabled 吸收/非交互后代
+  路由到最近可交互祖先/无祖先 clip → 溢出子控件可命中，视口外不命中）
+- [x] 单 pointer capture 配对（按下→move/up；移出释放取消、leave/cancel/删除/隐藏/禁用
+  不 Click；Slider 拖出 clamp）；hover 仅 enabled 交互控件
+- [x] 焦点：可见链上未禁用的 Button/Slider，树先序 tab order；Tab/Shift+Tab 回绕；
+  方向导航（gap 评分）；Enter/Space 激活 Button；Slider 消费 Left/Right；Escape 清焦点；
+  删除/隐藏/禁用 fallback 为 `None`；焦点环纯 Paint、只 damage 旧/新节点；焦点与 hit-test
+  共用缓存几何
+- [x] `UiAction::{Click, ValueChanged}`；Button hover/pressed/disabled/focus 纯 Paint 视觉；
+  Slider 拖动/键盘步进/边界/禁用/`ValueChanged`/局部 damage/flush（`set_slider_value`
+  程序化写入 clamp/snap 且不发 action）
+- [x] `bevy_input`（0.20.1，`keyboard`/`mouse`/`touch` 无默认 feature）适配器在
+  `UiSet::Input`（`InputSystems` 之后、`Actions` 之前）消费 `KeyboardInput`/
+  `MouseButtonInput`/`TouchInput` + `UiPointerState`（`set_ui_pointer_position`/
+  `clear_ui_pointer_position`/`queue_ui_event`）；错误写入 `UiStatus`；Input 阶段布局计入
+  `RenderStats::layout_ran`
+- [x] `examples/shared-view::settings_view` + `examples/interactive` 21 步 headless 脚本
+  示例（PPM 快照 + damage/flush/layout stats）；RGB888 desktop 与 RGB565 mcu-sim 240×240
+  parity；headless Bevy 交互测试（8 个）
+- [x] README / STATUS / architecture 01/02/03 / PRD / AGENTS 更新；`just check`（含
+  no_std、deps）与 `just interactive-demo` 通过；未验证项（无 CJK/IME、无手势/多点、
+  无显式 tab index、无 a11y、无 bevy_window/winit 光标集成、无实板）在 0005 与 STATUS 中
+  明确记录
+
+证据与未验证项见 [0005 实施清单](0005-input-focus.md) 和 [STATUS](../STATUS.md)。0006
+（嵌入式加固/首板）尚未开始。
 
 ## 每个 plan 的固定结构
 

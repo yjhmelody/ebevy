@@ -11,7 +11,8 @@ use embedded_ui_core::layout::LayoutError;
 use embedded_ui_core::{NodeId, TreeError};
 use embedded_ui_render::{SurfaceError, SurfaceInfo};
 use embedded_ui_widgets::{
-    ActionError, BindingError, BindingId, BindingProperty, RenderStats, UiAction, UiError,
+    ActionError, BindingError, BindingId, BindingProperty, FocusError, InputError, RenderStats,
+    SliderError, UiAction, UiError,
 };
 
 /// Cloneable, typed summary of a [`UiError`].
@@ -19,7 +20,7 @@ use embedded_ui_widgets::{
 /// [`UiError`] itself is not `Clone` because it can hold a Taffy engine error;
 /// this summary keeps the variant and the node/binding details so status
 /// values can be cloned, compared and inspected after the fact.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum UiErrorKind {
     /// Retained-tree error (capacity, unknown/stale node, cycle, root).
     Tree(TreeError),
@@ -33,6 +34,12 @@ pub enum UiErrorKind {
     Binding(BindingError),
     /// Semantic action queue error (currently only a full queue).
     Action(ActionError),
+    /// Input event queue error (a full event queue).
+    Input(InputError),
+    /// Programmatic focus request on a non-focusable node.
+    Focus(FocusError),
+    /// Invalid slider range or non-finite slider value.
+    Slider(SliderError),
     /// A root already exists.
     RootAlreadySet,
     /// A builder call needed a parent but the tree has no root.
@@ -56,6 +63,9 @@ impl UiErrorKind {
             UiError::Surface(error) => Self::Surface(*error),
             UiError::Binding(error) => Self::Binding(*error),
             UiError::Action(error) => Self::Action(*error),
+            UiError::Input(error) => Self::Input(*error),
+            UiError::Focus(error) => Self::Focus(*error),
+            UiError::Slider(error) => Self::Slider(*error),
             UiError::RootAlreadySet => Self::RootAlreadySet,
             UiError::RootNotSet => Self::RootNotSet,
             UiError::WrongWidget { node, expected } => Self::WrongWidget {
@@ -75,6 +85,9 @@ impl fmt::Display for UiErrorKind {
             Self::Surface(error) => write!(f, "{error}"),
             Self::Binding(error) => write!(f, "{error}"),
             Self::Action(error) => write!(f, "{error}"),
+            Self::Input(error) => write!(f, "{error}"),
+            Self::Focus(error) => write!(f, "{error}"),
+            Self::Slider(error) => write!(f, "{error}"),
             Self::RootAlreadySet => f.write_str("a root already exists"),
             Self::RootNotSet => f.write_str("a root node is required before adding child nodes"),
             Self::WrongWidget { node, expected } => {
@@ -137,6 +150,11 @@ pub enum UiBridgeError {
     /// An action was drained after its target node had been removed. The
     /// action was dropped; no stale node was accessed.
     StaleAction { action: UiAction },
+    /// A mouse button event arrived before any logical cursor position was
+    /// known. The adapter does not guess a position; the click was ignored.
+    /// Feed a position with [`crate::AppUiExt::set_ui_pointer_position`] (or
+    /// send `UiEvent` values directly) before pressing mouse buttons.
+    PointerPositionUnavailable,
 }
 
 impl fmt::Display for UiBridgeError {
@@ -186,6 +204,9 @@ impl fmt::Display for UiBridgeError {
                     "action {action:?} targets a UI node that is no longer alive"
                 )
             }
+            Self::PointerPositionUnavailable => f.write_str(
+                "mouse button input arrived without a tracked pointer position; call set_ui_pointer_position first",
+            ),
         }
     }
 }

@@ -4,22 +4,16 @@
 //! bounded queue owned by [`crate::Ui`]; a host (the Bevy adapter in 0004 or an
 //! MCU application) drains that queue and maps actions to its own handlers.
 //!
-//! 0004 ships the queue, an opaque per-node action tag and a public way to
-//! enqueue an action. Hit testing, pointer/key input and focus (which produce
-//! `Click` actions) are 0005; until then a host or test enqueues an action
+//! The queue is bounded by `UiLimits::max_events` (the same configured limit
+//! as the input event queue). A full queue is reported as
+//! [`ActionError::QueueFull`]; nothing is dropped silently. Hit testing,
+//! pointer/key input and focus produce `Click` and `ValueChanged` actions
+//! through [`crate::Ui::process_events`]; a host may also enqueue an action
 //! explicitly through [`crate::Ui::enqueue_action`].
 
 use core::fmt;
 
 use embedded_ui_core::NodeId;
-
-/// Fixed capacity of the v0 semantic action queue.
-///
-/// The queue is bounded so a host that forgets to drain it cannot grow memory
-/// without limit. 0005 moves this capacity into `UiLimits::max_events`
-/// together with the input event queue; 0004 keeps the fixed bound and
-/// reports a typed [`ActionError::QueueFull`] when it is reached.
-pub const ACTION_QUEUE_CAPACITY: usize = 16;
 
 /// An opaque, application-defined action tag attached to a UI node.
 ///
@@ -40,11 +34,18 @@ impl ActionId {
 }
 
 /// A semantic action emitted by the UI runtime.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// `Click` is emitted when a button is released inside itself after a press
+/// capture, or when Enter/Space activates a focused button. `ValueChanged`
+/// is emitted by a slider after pointer dragging or a keyboard step actually
+/// changes its value; the value is already clamped to the slider's bounds and
+/// snapped to its step. Both actions are emitted only for live nodes.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UiAction {
-    /// The node was activated. Only buttons are intended targets in v0; hit
-    /// testing and pointer input arrive in 0005.
+    /// The node was activated (button click / Enter / Space).
     Click(NodeId),
+    /// A slider's value changed to `value`.
+    ValueChanged(NodeId, f32),
 }
 
 impl UiAction {
@@ -53,6 +54,7 @@ impl UiAction {
     pub fn node(self) -> NodeId {
         match self {
             Self::Click(node) => node,
+            Self::ValueChanged(node, _) => node,
         }
     }
 }
@@ -62,7 +64,7 @@ impl UiAction {
 pub enum ActionError {
     /// The queue is full; the action was not enqueued.
     QueueFull {
-        /// The configured capacity (see [`ACTION_QUEUE_CAPACITY`]).
+        /// The configured capacity (`UiLimits::max_events`).
         capacity: usize,
     },
 }

@@ -14,9 +14,10 @@
 //! The action tag registered for the node (`Ui::set_action`) travels with the
 //! action as `tag: Option<ActionId>`.
 //!
-//! Full input/focus interaction is 0005. Until then a host or test enqueues
-//! actions through [`crate::Ui::enqueue_action`] (or the
-//! [`crate::AppUiExt::enqueue_ui_action`] convenience).
+//! 0005 input/focus handling produces `Click` and `ValueChanged` actions in
+//! the [`crate::UiSet::Input`] stage (before this stage), and a host or test
+//! can still enqueue an action explicitly through
+//! [`crate::Ui::enqueue_action`] (or [`crate::AppUiExt::enqueue_ui_action`]).
 
 use bevy_ecs::prelude::*;
 use embedded_ui_widgets::{ActionId, UiAction};
@@ -29,7 +30,7 @@ use crate::status::{UiBridgeError, UiStatus};
 /// Observers registered with `app.add_observer(...)` receive it as
 /// `On<UiActionEvent>` during the Actions stage. `tag` is the opaque action
 /// tag registered for the node (`Ui::set_action`), if any.
-#[derive(Event, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Event, Clone, Copy, Debug, PartialEq)]
 pub struct UiActionEvent {
     /// The semantic action that was drained from the runtime queue.
     pub action: UiAction,
@@ -42,7 +43,7 @@ pub struct UiActionEvent {
 /// The message is written in the Actions stage. A system in `Update` or
 /// `PostUpdate` can read it the same frame; reads advance a per-system cursor,
 /// so each system sees every action once.
-#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
 pub struct UiActionMessage {
     /// The semantic action that was drained from the runtime queue.
     pub action: UiAction,

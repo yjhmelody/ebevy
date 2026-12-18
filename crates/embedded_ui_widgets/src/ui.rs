@@ -7,39 +7,70 @@ use core::fmt;
 
 use embedded_ui_core::layout::{LayoutError, compute_layout};
 use embedded_ui_core::{
-    AlignItems, DirtyRegions, Edges, JustifyContent, LayoutStyle, LogicalRect, LogicalSize, NodeId,
-    PhysicalRect, PhysicalSize, TreeError, UiTree,
+    AlignItems, DirtyRegions, Edges, JustifyContent, LayoutStyle, LogicalPoint, LogicalRect,
+    LogicalSize, NodeId, PhysicalRect, PhysicalSize, TreeError, UiTree,
 };
 use embedded_ui_render::{
     Color, DrawCommand, DrawList, FrameBuffer, Persistence, Surface, SurfaceError, SurfaceInfo,
     bitmap_text_size, rasterize,
 };
 
-use crate::action::{ACTION_QUEUE_CAPACITY, ActionError, ActionId, UiAction};
+use crate::action::{ActionError, ActionId, UiAction};
 use crate::binding::{
     BindingError, BindingId, BindingProperty, BindingStep, BindingTable, BindingUpdate,
 };
+use crate::focus::{self, FocusError};
+use crate::input::{
+    InputError, InputReport, Key, KeyModifiers, NavigationDirection, PointerButton, PointerId,
+    UiEvent,
+};
 use crate::theme::Theme;
-use crate::widget::{Border, Widget};
+use crate::widget::{Border, SliderError, SliderSpec, Widget};
+
+/// Logical width of the slider knob. The same constant is used to map pointer
+/// x positions to values and to paint the knob, so hit geometry and painting
+/// cannot drift apart.
+const SLIDER_KNOB_WIDTH: f32 = 10.0;
+/// Logical height of the slider knob.
+const SLIDER_KNOB_HEIGHT: f32 = 16.0;
+/// Logical height of the slider track.
+const SLIDER_TRACK_HEIGHT: f32 = 6.0;
+/// Logical thickness of the focus ring (scaled at paint time).
+const FOCUS_RING_WIDTH: f32 = 2.0;
+
+/// One active pointer capture: the pointer that went down and the node that
+/// received the press. Only one capture exists at a time in v0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Capture {
+    pointer: PointerId,
+    node: NodeId,
+}
 
 /// Explicit capacity limits for one [`Ui`] runtime.
 ///
-/// These are the only runtime-adjustable budgets in 0003. Everything else is
-/// either a fixed compile-time capacity (the damage set is `DirtyRegions<8>`)
-/// or not implemented yet:
+/// These are the only runtime-adjustable budgets as of 0005. Everything else
+/// is either a fixed compile-time capacity (the damage set is
+/// `DirtyRegions<8>`, one pointer capture, one focused node) or not
+/// implemented yet:
 ///
-/// - the input/event queue and its `max_events` field belong to 0005;
 /// - the tree-depth limit and the draw-command budget (`max_depth`,
 ///   `max_draw_commands`) belong to 0006 hardening.
 ///
-/// 0004's Bevy adapter consumes these fields as they are and does not add
-/// limits of its own. Future budgets (see plan 0003) add fields to this
-/// struct, which breaks exhaustive struct literals: start from
-/// [`UiLimits::default`] and override individual fields
+/// The Bevy adapter consumes these fields as they are and does not add limits
+/// of its own. Future budgets (see the plan index) add fields to this struct,
+/// which breaks exhaustive struct literals: start from [`UiLimits::default`]
+/// and override individual fields
 /// (`UiLimits { max_nodes: 16, ..UiLimits::default() }`) to stay
 /// source-compatible across such additions.
 ///
-/// Defaults are 256 live nodes and 64 live bindings.
+/// `max_events` bounds **both** the input event queue and the semantic action
+/// queue. An event that does not fit returns
+/// `UiError::Input(InputError::QueueFull { capacity })`; an action that does
+/// not fit returns `UiError::Action(ActionError::QueueFull { capacity })`.
+/// Consecutive pointer moves for the same pointer are coalesced before the
+/// limit is checked, so a fast drag does not consume one slot per sample.
+///
+/// Defaults are 256 live nodes, 64 live bindings and 32 events/actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiLimits {
     /// Maximum number of live nodes in the retained tree. Adding one more
@@ -49,6 +80,9 @@ pub struct UiLimits {
     /// Maximum number of live revisioned bindings. Registering one more
     /// returns `UiError::Binding(BindingError::Capacity(limit))`.
     pub max_bindings: usize,
+    /// Maximum number of queued input events and, separately, queued semantic
+    /// actions.
+    pub max_events: usize,
 }
 
 impl Default for UiLimits {
@@ -56,6 +90,7 @@ impl Default for UiLimits {
         Self {
             max_nodes: 256,
             max_bindings: 64,
+            max_events: 32,
         }
     }
 }
@@ -67,6 +102,9 @@ pub enum UiError {
     Surface(SurfaceError),
     Binding(BindingError),
     Action(ActionError),
+    Input(InputError),
+    Focus(FocusError),
+    Slider(SliderError),
     RootAlreadySet,
     RootNotSet,
     WrongWidget {
@@ -83,6 +121,9 @@ impl fmt::Display for UiError {
             Self::Surface(error) => write!(f, "{error}"),
             Self::Binding(error) => write!(f, "{error}"),
             Self::Action(error) => write!(f, "{error}"),
+            Self::Input(error) => write!(f, "{error}"),
+            Self::Focus(error) => write!(f, "{error}"),
+            Self::Slider(error) => write!(f, "{error}"),
             Self::RootAlreadySet => f.write_str("a root already exists"),
             Self::RootNotSet => f.write_str("a root node is required before adding child nodes"),
             Self::WrongWidget { node, expected } => {
@@ -121,6 +162,24 @@ impl From<BindingError> for UiError {
 impl From<ActionError> for UiError {
     fn from(value: ActionError) -> Self {
         Self::Action(value)
+    }
+}
+
+impl From<InputError> for UiError {
+    fn from(value: InputError) -> Self {
+        Self::Input(value)
+    }
+}
+
+impl From<FocusError> for UiError {
+    fn from(value: FocusError) -> Self {
+        Self::Focus(value)
+    }
+}
+
+impl From<SliderError> for UiError {
+    fn from(value: SliderError) -> Self {
+        Self::Slider(value)
     }
 }
 
@@ -188,11 +247,21 @@ pub struct Ui {
     scale: f32,
     physical_size: PhysicalSize,
     theme: Theme,
+    max_events: usize,
     damage: DirtyRegions<8>,
     layout_runs: u64,
     bindings: BindingTable,
     action_queue: VecDeque<UiAction>,
     action_tags: Vec<(NodeId, ActionId)>,
+    events: VecDeque<UiEvent>,
+    focus: Option<NodeId>,
+    hover: Option<NodeId>,
+    capture: Option<Capture>,
+    /// Pointer-pressed visual target (a button under the pressed pointer, or
+    /// the slider being dragged).
+    pressed: Option<NodeId>,
+    /// Button pressed through Enter/Space while the key is held.
+    key_pressed: Option<NodeId>,
 }
 
 impl Ui {
@@ -223,11 +292,18 @@ impl Ui {
             scale,
             physical_size,
             theme: Theme::default(),
+            max_events: limits.max_events,
             damage: DirtyRegions::new(),
             layout_runs: 0,
             bindings: BindingTable::new(limits.max_bindings),
             action_queue: VecDeque::new(),
             action_tags: Vec::new(),
+            events: VecDeque::new(),
+            focus: None,
+            hover: None,
+            capture: None,
+            pressed: None,
+            key_pressed: None,
         }
     }
 
@@ -344,6 +420,32 @@ impl Ui {
         self.insert(Some(parent), widget, style)
     }
 
+    /// Add a horizontal slider under `parent` with the default v0 style: 100%
+    /// width, 20 logical pixels high, vertically centred.
+    ///
+    /// The specification is validated first; an invalid range/step or a
+    /// non-finite value returns [`UiError::Slider`] without adding a node.
+    /// The value is clamped to `min..=max` and snapped to the nearest step.
+    pub fn slider(&mut self, parent: NodeId, spec: SliderSpec) -> Result<NodeId, UiError> {
+        let style = LayoutStyle::row()
+            .width_percent(100.0)
+            .height_px(20.0)
+            .align_items(AlignItems::Center);
+        self.slider_styled(parent, style, spec)
+    }
+
+    /// Add a slider with an explicit layout style (the style controls the
+    /// slider's bounds; pointer mapping uses those bounds).
+    pub fn slider_styled(
+        &mut self,
+        parent: NodeId,
+        style: LayoutStyle,
+        spec: SliderSpec,
+    ) -> Result<NodeId, UiError> {
+        let value = spec.normalized().map_err(UiError::Slider)?;
+        self.insert(Some(parent), Widget::slider(spec, value), style)
+    }
+
     fn insert(
         &mut self,
         parent: Option<NodeId>,
@@ -373,7 +475,7 @@ impl Ui {
         Ok(match widget {
             Widget::Text(text) => Some(bitmap_text_size(&text.text, text.scale)),
             Widget::Button(button) => Some(bitmap_text_size(&button.label, button.scale)),
-            Widget::Container(_) => None,
+            Widget::Container(_) | Widget::Slider(_) => None,
         })
     }
 
@@ -404,7 +506,7 @@ impl Ui {
                         true
                     }
                 }
-                Widget::Container(_) => {
+                Widget::Container(_) | Widget::Slider(_) => {
                     return Err(UiError::WrongWidget {
                         node: id,
                         expected: "text or button",
@@ -442,7 +544,7 @@ impl Ui {
                         true
                     }
                 }
-                Widget::Text(_) => {
+                Widget::Text(_) | Widget::Slider(_) => {
                     return Err(UiError::WrongWidget {
                         node: id,
                         expected: "container or button",
@@ -454,6 +556,103 @@ impl Ui {
             self.tree.mark_paint_dirty(id)?;
         }
         Ok(())
+    }
+
+    /// Show or hide a node. Hiding a subtree makes it non-interactive: if the
+    /// focused node, hover target, pointer capture or pressed target lies in
+    /// the hidden subtree it is cleared first (no click is emitted), and the
+    /// next layout pass damages the old bounds.
+    pub fn set_visible(&mut self, id: NodeId, visible: bool) -> Result<(), UiError> {
+        let was_visible = self.tree.node(id)?.is_visible();
+        if was_visible == visible {
+            return Ok(());
+        }
+        self.tree.set_visible(id, visible)?;
+        if !visible {
+            self.reconcile_interaction_state();
+        }
+        Ok(())
+    }
+
+    /// Enable or disable a button/slider.
+    ///
+    /// Disabling a control clears any hover, pointer capture, press and focus
+    /// state that targets it (no click/value action is emitted), marks it
+    /// paint-dirty and hides it from tab order and hit testing. Enabling does
+    /// not move focus or hover to it. Non-controls return
+    /// [`UiError::WrongWidget`].
+    pub fn set_disabled(&mut self, id: NodeId, disabled: bool) -> Result<(), UiError> {
+        let changed = match self.tree.data_mut(id)? {
+            Widget::Button(button) => {
+                let changed = button.disabled != disabled;
+                button.disabled = disabled;
+                changed
+            }
+            Widget::Slider(slider) => {
+                let changed = slider.disabled != disabled;
+                slider.disabled = disabled;
+                changed
+            }
+            Widget::Container(_) | Widget::Text(_) => {
+                return Err(UiError::WrongWidget {
+                    node: id,
+                    expected: "button or slider",
+                });
+            }
+        };
+        if changed {
+            self.tree.mark_paint_dirty(id)?;
+            self.reconcile_interaction_state();
+        }
+        Ok(())
+    }
+
+    /// Whether a button/slider is disabled. Non-controls are never disabled.
+    pub fn is_disabled(&self, id: NodeId) -> Result<bool, UiError> {
+        Ok(self.widget(id)?.is_disabled())
+    }
+
+    /// Current value of a slider, already clamped to its bounds.
+    pub fn slider_value(&self, id: NodeId) -> Result<f32, UiError> {
+        match self.widget(id)? {
+            Widget::Slider(slider) => Ok(slider.value),
+            _ => Err(UiError::WrongWidget {
+                node: id,
+                expected: "slider",
+            }),
+        }
+    }
+
+    /// Set a slider's value programmatically.
+    ///
+    /// The value is clamped to the slider's bounds and snapped to its step; a
+    /// non-finite value returns [`UiError::Slider`]. Returns `true` when the
+    /// stored value actually changed. A change marks the slider's bounds
+    /// paint-dirty only (no layout) and does **not** emit `ValueChanged`: that
+    /// action belongs to pointer/keyboard interaction, so a host applying state
+    /// cannot echo itself into an action loop.
+    pub fn set_slider_value(&mut self, id: NodeId, value: f32) -> Result<bool, UiError> {
+        if !value.is_finite() {
+            return Err(UiError::Slider(SliderError::NonFiniteValue));
+        }
+        let (current, spec) = match self.tree.data(id)? {
+            Widget::Slider(slider) => (slider.value, slider.spec()),
+            _ => {
+                return Err(UiError::WrongWidget {
+                    node: id,
+                    expected: "slider",
+                });
+            }
+        };
+        let next = spec.snap(value);
+        if next == current {
+            return Ok(false);
+        }
+        if let Widget::Slider(slider) = self.tree.data_mut(id)? {
+            slider.value = next;
+        }
+        self.tree.mark_paint_dirty(id)?;
+        Ok(true)
     }
 
     /// Remove `node` and all of its descendants from the tree.
@@ -476,6 +675,10 @@ impl Ui {
         self.action_tags.retain(|(id, _)| !removed.contains(id));
         self.action_queue
             .retain(|action| !removed.contains(&action.node()));
+        // Focus, hover, capture and pressed state must never dangle after a
+        // removal. The removed node's action tags/actions are already gone;
+        // if it held a capture the subsequent up is a no-op (no click).
+        self.reconcile_interaction_state();
         Ok(())
     }
 
@@ -518,13 +721,13 @@ impl Ui {
     /// it after hit testing, and a test or host may call it directly in the
     /// meantime. The target node must be alive, otherwise the stale
     /// [`UiAction`] is rejected with [`TreeError::UnknownNode`]. The queue is
-    /// bounded by [`ACTION_QUEUE_CAPACITY`]; a full queue returns
+    /// bounded by [`UiLimits::max_events`]; a full queue returns
     /// [`ActionError::QueueFull`] and does not enqueue the action.
     pub fn enqueue_action(&mut self, action: UiAction) -> Result<(), UiError> {
         self.tree.node(action.node())?;
-        if self.action_queue.len() >= ACTION_QUEUE_CAPACITY {
+        if self.action_queue.len() >= self.max_events {
             return Err(UiError::Action(ActionError::QueueFull {
-                capacity: ACTION_QUEUE_CAPACITY,
+                capacity: self.max_events,
             }));
         }
         self.action_queue.push_back(action);
@@ -547,6 +750,700 @@ impl Ui {
     /// drain.
     pub fn take_actions(&mut self) -> Vec<UiAction> {
         self.action_queue.drain(..).collect()
+    }
+
+    // ---------------------------------------------------------------------
+    // Input events, hit testing, pointer capture and focus
+    // ---------------------------------------------------------------------
+
+    /// Configured maximum for both the input event queue and the action queue.
+    #[inline]
+    pub fn max_events(&self) -> usize {
+        self.max_events
+    }
+
+    /// Number of queued input events waiting for [`Self::process_events`].
+    #[inline]
+    pub fn pending_event_count(&self) -> usize {
+        self.events.len()
+    }
+
+    /// Inspect queued input events without consuming them (oldest first).
+    pub fn pending_events(&self) -> impl Iterator<Item = UiEvent> + '_ {
+        self.events.iter().copied()
+    }
+
+    /// Drop all queued input events without dispatching them.
+    pub fn clear_events(&mut self) {
+        self.events.clear();
+    }
+
+    /// Enqueue one normalized input event.
+    ///
+    /// Consecutive [`UiEvent::PointerMove`] events for the same pointer are
+    /// coalesced into the newest sample, so a fast drag uses one slot. That
+    /// replacement never crosses a down/up/cancel/leave or key event, so the
+    /// press/release order is always preserved. A queue at
+    /// [`UiLimits::max_events`] returns
+    /// `UiError::Input(InputError::QueueFull { capacity })` and leaves the
+    /// queue unchanged; it never silently drops an event.
+    pub fn enqueue_event(&mut self, event: UiEvent) -> Result<(), UiError> {
+        if let UiEvent::PointerMove { pointer, .. } = event
+            && let Some(back) = self.events.back_mut()
+            && let UiEvent::PointerMove { pointer: last, .. } = *back
+            && last == pointer
+        {
+            *back = event;
+            return Ok(());
+        }
+        if self.events.len() >= self.max_events {
+            return Err(UiError::Input(InputError::QueueFull {
+                capacity: self.max_events,
+            }));
+        }
+        self.events.push_back(event);
+        Ok(())
+    }
+
+    /// Enqueue and immediately process one event. Convenience for external
+    /// hosts that have no frame loop of their own; a Bevy app enqueues in the
+    /// Input stage and calls [`Self::process_events`] there.
+    pub fn dispatch_event(&mut self, event: UiEvent) -> Result<InputReport, UiError> {
+        self.enqueue_event(event)?;
+        self.process_events()
+    }
+
+    /// Process the queued input events in FIFO order and return a summary.
+    ///
+    /// Ordering and failure rules:
+    ///
+    /// - If the queue is empty nothing runs: no layout, no state change.
+    /// - **Before any dispatch** the runtime calls [`Self::ensure_layout`].
+    ///   Hit testing, pointer capture and focus geometry therefore never use
+    ///   stale bounds. If layout fails (for example the tree has no root), the
+    ///   error is returned, **no event is consumed and no spatial input is
+    ///   dispatched**; the queue stays intact for a retry.
+    /// - Events are handled one at a time. State transitions (capture, press,
+    ///   focus, hover, slider value) happen before any semantic action is
+    ///   enqueued, so a full action queue returns `UiError::Action` after the
+    ///   triggering event was consumed and leaves the input state consistent.
+    ///   Remaining events stay queued for the next call.
+    /// - Processing never re-enters itself and never enqueues new events.
+    ///   Paint-only invalidation caused by input (hover/pressed/focus/value)
+    ///   enters the same frame's [`Self::sync`], and an idle next frame does
+    ///   no work.
+    pub fn process_events(&mut self) -> Result<InputReport, UiError> {
+        let mut report = InputReport {
+            focus: self.focus,
+            hover: self.hover,
+            capture: self.capture.map(|capture| capture.node),
+            ..InputReport::default()
+        };
+        if self.events.is_empty() {
+            return Ok(report);
+        }
+        let runs_before = self.layout_runs;
+        self.ensure_layout()?;
+        report.layout_ran = self.layout_runs > runs_before;
+        while let Some(event) = self.events.pop_front() {
+            let emitted = self.handle_event(event)?;
+            report.events += 1;
+            report.actions_emitted += emitted;
+        }
+        report.focus = self.focus;
+        report.hover = self.hover;
+        report.capture = self.capture.map(|capture| capture.node);
+        Ok(report)
+    }
+
+    /// Guarantee fresh layout before spatial queries.
+    ///
+    /// This is [`Self::sync`]: it runs the layout pass when the tree is
+    /// layout-dirty and turns pending invalidations into damage. It is a
+    /// no-op when layout is already clean. On failure the previous bounds and
+    /// dirty state are preserved (0003 semantics).
+    pub fn ensure_layout(&mut self) -> Result<(), UiError> {
+        self.sync()
+    }
+
+    /// Topmost visible interactive node (button or slider) at `point`, after
+    /// ensuring layout.
+    ///
+    /// Rules, chosen to match v0 paint semantics exactly:
+    ///
+    /// - the point must be inside the logical viewport (half-open on the far
+    ///   edges); points outside it miss;
+    /// - a hidden node hides its whole subtree;
+    /// - only interactive controls (button, slider) are hit candidates, even
+    ///   when disabled, so a topmost disabled control absorbs the press and
+    ///   blocks controls painted below it; non-interactive containers/text do
+    ///   not block a control painted below them;
+    /// - topmost is reverse paint order: later-painted children beat earlier
+    ///   siblings and their parent; a non-interactive descendant routes to the
+    ///   nearest interactive ancestor;
+    /// - **v0 has no ancestor clipping**: a control overflowing its parent is
+    ///   still painted at its own viewport-clipped bounds and is hit there too.
+    ///
+    /// Disabled hits are returned so callers can tell what absorbed the press;
+    /// check [`Self::is_disabled`] before acting.
+    pub fn hit_test(&mut self, point: LogicalPoint) -> Result<Option<NodeId>, UiError> {
+        self.ensure_layout()?;
+        Ok(self.hit_test_ready(point))
+    }
+
+    /// The node currently holding the pointer capture, if any.
+    #[inline]
+    pub fn captured(&self) -> Option<NodeId> {
+        self.capture.map(|capture| capture.node)
+    }
+
+    /// The captured node together with the pointer id that captured it.
+    #[inline]
+    pub fn captured_by(&self) -> Option<(PointerId, NodeId)> {
+        self.capture.map(|capture| (capture.pointer, capture.node))
+    }
+
+    /// The enabled interactive node under the pointer (hover state).
+    #[inline]
+    pub fn hovered(&self) -> Option<NodeId> {
+        self.hover
+    }
+
+    /// The focused node, if any. Focus is always a visible, enabled button or
+    /// slider; removals, hiding and disabling clear it.
+    #[inline]
+    pub fn focused(&self) -> Option<NodeId> {
+        self.focus
+    }
+
+    /// Whether `node` is drawn pressed (pointer press or Enter/Space held).
+    #[inline]
+    pub fn is_pressed(&self, node: NodeId) -> bool {
+        self.pressed == Some(node) || self.key_pressed == Some(node)
+    }
+
+    /// Current tab order: paint-order pre-order of visible, enabled controls.
+    /// Uses the tree only, so it never triggers layout.
+    pub fn focus_order(&self) -> Vec<NodeId> {
+        focus::focus_order(self)
+    }
+
+    /// Move focus to `node`.
+    ///
+    /// A stale id returns `TreeError::UnknownNode`; an alive node that is not
+    /// an effectively visible, enabled button/slider returns
+    /// `UiError::Focus(FocusError::NotFocusable)`. Focus change is paint-only
+    /// and damages the old and new focused nodes on the next settle.
+    pub fn focus_node(&mut self, node: NodeId) -> Result<(), UiError> {
+        self.tree.node(node)?;
+        if !focus::is_focusable(self, node) {
+            return Err(UiError::Focus(FocusError::NotFocusable(node)));
+        }
+        self.update_focus(Some(node));
+        Ok(())
+    }
+
+    /// Clear focus to the neutral state. Paint-only.
+    pub fn clear_focus(&mut self) {
+        self.update_focus(None);
+    }
+
+    /// Focus the next focusable node in tab order (wrapping).
+    ///
+    /// With no current focus this is the first focusable node. With no
+    /// focusable nodes focus is cleared and `None` is returned. Does not run
+    /// layout and does not change hover/capture.
+    pub fn focus_next(&mut self) -> Option<NodeId> {
+        let order = focus::focus_order(self);
+        let target = focus::next_focusable(&order, self.focus, true);
+        self.update_focus(target);
+        target
+    }
+
+    /// Focus the previous focusable node in tab order (wrapping).
+    ///
+    /// With no current focus this is the last focusable node (Shift+Tab from
+    /// the neutral state).
+    pub fn focus_previous(&mut self) -> Option<NodeId> {
+        let order = focus::focus_order(self);
+        let target = focus::next_focusable(&order, self.focus, false);
+        self.update_focus(target);
+        target
+    }
+
+    /// Basic directional focus navigation over cached bounds.
+    ///
+    /// Directional candidates come from the same cached geometry as hit
+    /// testing (layout is ensured first, but only if it is dirty). With no
+    /// current focus the first focusable node is focused. When no candidate
+    /// lies in the requested direction, focus stays where it is. Returns the
+    /// focused node after the attempt, or `None` when there is nothing to
+    /// focus. Arrow navigation does not wrap; Tab/Shift+Tab do.
+    pub fn focus_direction(
+        &mut self,
+        direction: NavigationDirection,
+    ) -> Result<Option<NodeId>, UiError> {
+        self.ensure_layout()?;
+        let order = focus::focus_order(self);
+        if order.is_empty() {
+            self.update_focus(None);
+            return Ok(None);
+        }
+        let current = self.focus.filter(|node| order.contains(node));
+        let target = match current {
+            Some(current) => {
+                focus::directional_target(self, &order, current, direction).unwrap_or(current)
+            }
+            None => order[0],
+        };
+        self.update_focus(Some(target));
+        Ok(Some(target))
+    }
+
+    fn hit_test_ready(&self, point: LogicalPoint) -> Option<NodeId> {
+        if !point.is_finite() || !self.point_in_viewport(point) {
+            return None;
+        }
+        let root = self.tree.root()?;
+        self.hit_node(root, point)
+    }
+
+    fn point_in_viewport(&self, point: LogicalPoint) -> bool {
+        LogicalRect::new(0.0, 0.0, self.viewport.width, self.viewport.height).contains(point)
+    }
+
+    /// Reverse paint order: last-painted child first, then the node itself.
+    /// Non-interactive nodes only forward to their children.
+    fn hit_node(&self, id: NodeId, point: LogicalPoint) -> Option<NodeId> {
+        let node = self.tree.node(id).ok()?;
+        if !node.is_visible() {
+            return None;
+        }
+        for &child in node.children().iter().rev() {
+            if let Some(hit) = self.hit_node(child, point) {
+                return Some(hit);
+            }
+        }
+        if node.data().is_interactive() && node.bounds().contains(point) {
+            return Some(id);
+        }
+        None
+    }
+
+    fn pointer_hit(&self, position: LogicalPoint) -> Option<NodeId> {
+        self.hit_test_ready(position)
+    }
+
+    /// Whether `point` is over `node`'s own logical bounds inside the viewport.
+    /// Used for button release-to-click and pressed-visual checks while
+    /// captured; capture moves themselves are always routed to the captured
+    /// node regardless of where the point is.
+    fn point_inside_node(&self, node: NodeId, point: LogicalPoint) -> bool {
+        if !point.is_finite() || !self.point_in_viewport(point) {
+            return false;
+        }
+        if !focus::is_effectively_visible(self, node) {
+            return false;
+        }
+        self.tree
+            .node(node)
+            .is_ok_and(|node| node.bounds().contains(point))
+    }
+
+    fn node_is_slider(&self, node: NodeId) -> bool {
+        matches!(self.widget(node), Ok(Widget::Slider(_)))
+    }
+
+    fn node_is_button(&self, node: NodeId) -> bool {
+        matches!(self.widget(node), Ok(Widget::Button(_)))
+    }
+
+    fn mark_paint(&mut self, node: NodeId) {
+        if self.tree.is_alive(node) {
+            let _ = self.tree.mark_paint_dirty(node);
+        }
+    }
+
+    fn update_focus(&mut self, target: Option<NodeId>) {
+        if self.focus == target {
+            return;
+        }
+        let old = core::mem::replace(&mut self.focus, target);
+        if let Some(old) = old {
+            self.mark_paint(old);
+        }
+        if let Some(new) = target {
+            self.mark_paint(new);
+        }
+        // A keyboard press belongs to the previously focused button.
+        self.update_key_pressed(None);
+    }
+
+    fn update_hover(&mut self, target: Option<NodeId>) {
+        if self.hover == target {
+            return;
+        }
+        let old = core::mem::replace(&mut self.hover, target);
+        if let Some(old) = old {
+            self.mark_paint(old);
+        }
+        if let Some(new) = target {
+            self.mark_paint(new);
+        }
+    }
+
+    fn update_pressed(&mut self, target: Option<NodeId>) {
+        if self.pressed == target {
+            return;
+        }
+        let old = core::mem::replace(&mut self.pressed, target);
+        if let Some(old) = old {
+            self.mark_paint(old);
+        }
+        if let Some(new) = target {
+            self.mark_paint(new);
+        }
+    }
+
+    fn update_key_pressed(&mut self, target: Option<NodeId>) {
+        if self.key_pressed == target {
+            return;
+        }
+        let old = core::mem::replace(&mut self.key_pressed, target);
+        if let Some(old) = old {
+            self.mark_paint(old);
+        }
+        if let Some(new) = target {
+            self.mark_paint(new);
+        }
+    }
+
+    /// Drop interaction state that no longer targets a valid control.
+    ///
+    /// Called after structural/visibility/disabled changes. Removed nodes
+    /// cannot be painted; a live node that lost eligibility (hidden,
+    /// disabled) gets a paint-only invalidation so its old ring/press visual
+    /// is erased. A capture that becomes invalid is cancelled without a click.
+    fn reconcile_interaction_state(&mut self) {
+        if let Some(node) = self.focus
+            && !focus::is_focusable(self, node)
+        {
+            self.update_focus(None);
+        }
+        if let Some(node) = self.hover
+            && !focus::is_enabled_interactive(self, node)
+        {
+            self.update_hover(None);
+        }
+        if let Some(capture) = self.capture
+            && !focus::is_enabled_interactive(self, capture.node)
+        {
+            self.capture = None;
+            self.update_pressed(None);
+            self.update_hover(None);
+        }
+        if let Some(node) = self.pressed
+            && !focus::is_enabled_interactive(self, node)
+        {
+            self.update_pressed(None);
+        }
+        if let Some(node) = self.key_pressed
+            && !focus::is_focusable(self, node)
+        {
+            self.update_key_pressed(None);
+        }
+    }
+
+    fn handle_event(&mut self, event: UiEvent) -> Result<usize, UiError> {
+        match event {
+            UiEvent::PointerMove { pointer, position } => self.pointer_move(pointer, position),
+            UiEvent::PointerDown {
+                pointer,
+                button,
+                position,
+            } => self.pointer_down(pointer, button, position),
+            UiEvent::PointerUp {
+                pointer,
+                button,
+                position,
+            } => self.pointer_up(pointer, button, position),
+            UiEvent::PointerCancel { pointer } => {
+                self.pointer_cancel(pointer);
+                Ok(0)
+            }
+            UiEvent::PointerLeave { pointer } => {
+                self.pointer_leave(pointer);
+                Ok(0)
+            }
+            UiEvent::KeyDown {
+                key,
+                modifiers,
+                repeat,
+            } => self.key_down(key, modifiers, repeat),
+            UiEvent::KeyUp { key, .. } => {
+                self.key_up(key);
+                Ok(0)
+            }
+        }
+    }
+
+    fn pointer_move(
+        &mut self,
+        pointer: PointerId,
+        position: LogicalPoint,
+    ) -> Result<usize, UiError> {
+        let Some(capture) = self.capture else {
+            let target = self
+                .pointer_hit(position)
+                .filter(|node| focus::is_enabled_interactive(self, *node));
+            self.update_hover(target);
+            return Ok(0);
+        };
+        if capture.pointer != pointer || !self.tree.is_alive(capture.node) {
+            return Ok(0);
+        }
+        if self.node_is_slider(capture.node) {
+            // Dragging is captured: a pointer outside the slider (or outside
+            // the viewport) keeps steering and clamps to the value range.
+            return Ok(usize::from(self.drag_slider(capture.node, position.x)?));
+        }
+        if self.node_is_button(capture.node) {
+            // A button only looks pressed while the captured pointer is over
+            // it; releasing outside cancels the click.
+            let inside = self.point_inside_node(capture.node, position);
+            self.update_pressed(inside.then_some(capture.node));
+            self.update_hover(inside.then_some(capture.node));
+        }
+        Ok(0)
+    }
+
+    fn pointer_down(
+        &mut self,
+        pointer: PointerId,
+        button: PointerButton,
+        position: LogicalPoint,
+    ) -> Result<usize, UiError> {
+        if button != PointerButton::Primary || self.capture.is_some() {
+            // Only the primary button drives v0 interaction and only one
+            // pointer can be captured at a time.
+            return Ok(0);
+        }
+        let Some(hit) = self.pointer_hit(position) else {
+            // Pressing empty space clears focus and hover (no capture).
+            self.update_hover(None);
+            self.update_focus(None);
+            return Ok(0);
+        };
+        if !focus::is_enabled_interactive(self, hit) {
+            // Topmost disabled control: absorbed, no state change, no
+            // fall-through to controls beneath.
+            return Ok(0);
+        }
+        self.update_hover(Some(hit));
+        self.update_focus(Some(hit));
+        self.update_key_pressed(None);
+        self.capture = Some(Capture { pointer, node: hit });
+        self.update_pressed(Some(hit));
+        if self.node_is_slider(hit) {
+            return Ok(usize::from(self.drag_slider(hit, position.x)?));
+        }
+        Ok(0)
+    }
+
+    fn pointer_up(
+        &mut self,
+        pointer: PointerId,
+        button: PointerButton,
+        position: LogicalPoint,
+    ) -> Result<usize, UiError> {
+        if button != PointerButton::Primary {
+            return Ok(0);
+        }
+        let Some(capture) = self.capture else {
+            // A release without a matching press never activates anything.
+            return Ok(0);
+        };
+        if capture.pointer != pointer {
+            return Ok(0);
+        }
+        self.capture = None;
+        self.update_pressed(None);
+        let mut emitted = 0;
+        if self.node_is_button(capture.node)
+            && focus::is_enabled_interactive(self, capture.node)
+            && self.point_inside_node(capture.node, position)
+        {
+            // Capture/press state is released before emission: if the action
+            // queue is full the release is still consumed and not replayed.
+            self.enqueue_action(UiAction::Click(capture.node))?;
+            emitted += 1;
+        }
+        let hover = self
+            .pointer_hit(position)
+            .filter(|node| focus::is_enabled_interactive(self, *node));
+        self.update_hover(hover);
+        Ok(emitted)
+    }
+
+    fn pointer_cancel(&mut self, pointer: PointerId) {
+        if let Some(capture) = self.capture {
+            if capture.pointer != pointer {
+                return;
+            }
+            self.capture = None;
+            self.update_pressed(None);
+        }
+        // A cancel always clears the hover of that pointer's pointer state,
+        // even when no capture was active (0005 docs promise this).
+        self.update_hover(None);
+    }
+
+    fn pointer_leave(&mut self, pointer: PointerId) {
+        if let Some(capture) = self.capture {
+            if capture.pointer != pointer {
+                return;
+            }
+            // Leaving the surface cancels the sequence: no click. A slider
+            // keeps the value its last move produced.
+            self.capture = None;
+            self.update_pressed(None);
+        }
+        self.update_hover(None);
+    }
+
+    /// Map a logical pointer x to a slider value update and emit
+    /// `ValueChanged` only when the snapped value actually changed.
+    fn drag_slider(&mut self, node: NodeId, x: f32) -> Result<bool, UiError> {
+        let (current, spec, bounds) = match self.tree.data(node)? {
+            Widget::Slider(slider) => (slider.value, slider.spec(), self.tree.node(node)?.bounds()),
+            _ => return Ok(false),
+        };
+        let Some(fraction) = slider_fraction(bounds, x) else {
+            return Ok(false);
+        };
+        let raw = spec.min + fraction * (spec.max - spec.min);
+        let next = spec.snap(raw);
+        if next == current {
+            return Ok(false);
+        }
+        self.ensure_action_capacity()?;
+        if let Widget::Slider(slider) = self.tree.data_mut(node)? {
+            slider.value = next;
+        }
+        self.tree.mark_paint_dirty(node)?;
+        self.enqueue_action(UiAction::ValueChanged(node, next))?;
+        Ok(true)
+    }
+
+    fn step_slider(
+        &mut self,
+        node: NodeId,
+        direction: NavigationDirection,
+    ) -> Result<bool, UiError> {
+        let (current, spec) = match self.tree.data(node)? {
+            Widget::Slider(slider) => (slider.value, slider.spec()),
+            _ => return Ok(false),
+        };
+        let delta = match direction {
+            NavigationDirection::Left | NavigationDirection::Up => -1.0,
+            NavigationDirection::Right | NavigationDirection::Down => 1.0,
+        };
+        let next = spec.stepped(current, delta);
+        if next == current {
+            return Ok(false);
+        }
+        self.ensure_action_capacity()?;
+        if let Widget::Slider(slider) = self.tree.data_mut(node)? {
+            slider.value = next;
+        }
+        self.tree.mark_paint_dirty(node)?;
+        self.enqueue_action(UiAction::ValueChanged(node, next))?;
+        Ok(true)
+    }
+
+    fn ensure_action_capacity(&self) -> Result<(), UiError> {
+        if self.action_queue.len() >= self.max_events {
+            Err(UiError::Action(ActionError::QueueFull {
+                capacity: self.max_events,
+            }))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn key_down(
+        &mut self,
+        key: Key,
+        modifiers: KeyModifiers,
+        repeat: bool,
+    ) -> Result<usize, UiError> {
+        match key {
+            Key::Tab => {
+                // Auto-repeat must not cycle focus continuously.
+                if !repeat {
+                    if modifiers.shift {
+                        self.focus_previous();
+                    } else {
+                        self.focus_next();
+                    }
+                }
+                Ok(0)
+            }
+            Key::Escape => {
+                if !repeat {
+                    self.clear_focus();
+                }
+                Ok(0)
+            }
+            Key::Enter | Key::Space => {
+                if repeat {
+                    return Ok(0);
+                }
+                let Some(node) = self.focus else {
+                    return Ok(0);
+                };
+                if !self.node_is_button(node) || !focus::is_focusable(self, node) {
+                    return Ok(0);
+                }
+                self.update_key_pressed(Some(node));
+                self.enqueue_action(UiAction::Click(node))?;
+                Ok(1)
+            }
+            Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown => {
+                let direction = match key {
+                    Key::ArrowLeft => NavigationDirection::Left,
+                    Key::ArrowRight => NavigationDirection::Right,
+                    Key::ArrowUp => NavigationDirection::Up,
+                    Key::ArrowDown => NavigationDirection::Down,
+                    _ => NavigationDirection::Left,
+                };
+                let horizontal = matches!(
+                    direction,
+                    NavigationDirection::Left | NavigationDirection::Right
+                );
+                if horizontal
+                    && let Some(node) = self.focus.filter(|node| {
+                        self.node_is_slider(*node) && focus::is_focusable(self, *node)
+                    })
+                {
+                    // A focused horizontal slider consumes Left/Right to step
+                    // its value (auto-repeat steps repeatedly). Up/Down still
+                    // navigate focus.
+                    let stepped = self.step_slider(node, direction)?;
+                    return Ok(usize::from(stepped));
+                }
+                if !repeat {
+                    self.focus_direction(direction)?;
+                }
+                Ok(0)
+            }
+        }
+    }
+
+    fn key_up(&mut self, key: Key) {
+        if matches!(key, Key::Enter | Key::Space) {
+            self.update_key_pressed(None);
+        }
     }
 
     /// Move `node` (and its subtree) under `new_parent`, detaching it from its
@@ -602,7 +1499,7 @@ impl Ui {
     pub fn bind_text(&mut self, node: NodeId) -> Result<BindingId, UiError> {
         match self.widget(node)? {
             Widget::Text(_) | Widget::Button(_) => {}
-            Widget::Container(_) => {
+            Widget::Container(_) | Widget::Slider(_) => {
                 return Err(UiError::WrongWidget {
                     node,
                     expected: "text or button",
@@ -617,7 +1514,7 @@ impl Ui {
     pub fn bind_fill(&mut self, node: NodeId) -> Result<BindingId, UiError> {
         match self.widget(node)? {
             Widget::Container(_) | Widget::Button(_) => {}
-            Widget::Text(_) => {
+            Widget::Text(_) | Widget::Slider(_) => {
                 return Err(UiError::WrongWidget {
                     node,
                     expected: "container or button",
@@ -688,7 +1585,7 @@ impl Ui {
         Ok(match self.widget(node)? {
             Widget::Text(widget) => widget.text == text,
             Widget::Button(widget) => widget.label == text,
-            Widget::Container(_) => {
+            Widget::Container(_) | Widget::Slider(_) => {
                 return Err(UiError::WrongWidget {
                     node,
                     expected: "text or button",
@@ -701,7 +1598,7 @@ impl Ui {
         Ok(match self.widget(node)? {
             Widget::Container(widget) => widget.fill == Some(fill),
             Widget::Button(widget) => widget.fill == fill,
-            Widget::Text(_) => {
+            Widget::Text(_) | Widget::Slider(_) => {
                 return Err(UiError::WrongWidget {
                     node,
                     expected: "container or button",
@@ -813,14 +1710,35 @@ impl Ui {
                     });
                 }
                 Widget::Button(button) => {
-                    list.push(DrawCommand::FillRect {
-                        rect,
-                        color: button.fill,
-                    });
+                    // Visual states are derived from runtime interaction
+                    // state; changing hover/press/focus only marks the node
+                    // paint-dirty, so layout never runs for them.
+                    let focused = self.focus == Some(id);
+                    let hovered = self.hover == Some(id) && !button.disabled;
+                    let pressed = self.is_pressed(id) && !button.disabled;
+                    let fill = if button.disabled {
+                        mix_color(button.fill, self.theme.background, 0.62)
+                    } else if pressed {
+                        mix_color(button.fill, Color::BLACK, 0.22)
+                    } else if hovered {
+                        mix_color(button.fill, Color::WHITE, 0.14)
+                    } else {
+                        button.fill
+                    };
+                    let text_color = if button.disabled {
+                        self.theme.disabled_text
+                    } else {
+                        button.text_color
+                    };
+                    list.push(DrawCommand::FillRect { rect, color: fill });
                     if let Some(border) = button.border {
                         list.push(DrawCommand::StrokeRect {
                             rect,
-                            color: border.color,
+                            color: if button.disabled {
+                                self.theme.border
+                            } else {
+                                border.color
+                            },
                             width: border.width,
                         });
                     }
@@ -832,15 +1750,99 @@ impl Ui {
                         x,
                         y,
                         text: &button.label,
-                        color: button.text_color,
+                        color: text_color,
                         scale: button.scale,
                     });
+                    if focused {
+                        list.push(DrawCommand::StrokeRect {
+                            rect,
+                            color: self.theme.focus_ring,
+                            width: focus_ring_width(self.scale),
+                        });
+                    }
+                }
+                Widget::Slider(slider) => {
+                    let focused = self.focus == Some(id);
+                    let hovered = self.hover == Some(id) && !slider.disabled;
+                    let pressed = self.is_pressed(id) && !slider.disabled;
+                    self.paint_slider(slider, node.bounds(), rect, focused, hovered, pressed, list);
                 }
             }
         }
 
         for child in node.children() {
             self.paint_node(*child, region, list);
+        }
+    }
+
+    /// Paint a slider inside the node bounds already converted to `rect`.
+    ///
+    /// The knob/track geometry uses the same logical bounds and knob width as
+    /// pointer mapping (`slider_fraction`), so a click at the painted knob
+    /// position maps back to the current value.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_slider<'a>(
+        &self,
+        slider: &crate::widget::SliderWidget,
+        bounds: LogicalRect,
+        rect: PhysicalRect,
+        focused: bool,
+        hovered: bool,
+        pressed: bool,
+        list: &mut DrawList<'a>,
+    ) {
+        let disabled = slider.disabled;
+        let accent = if disabled {
+            self.theme.disabled_text
+        } else if pressed {
+            mix_color(self.theme.accent, Color::WHITE, 0.22)
+        } else if hovered {
+            mix_color(self.theme.accent, Color::WHITE, 0.14)
+        } else {
+            self.theme.accent
+        };
+        let track_color = if disabled {
+            self.theme.border
+        } else {
+            self.theme.track
+        };
+        let knob_color = if disabled {
+            self.theme.disabled_text
+        } else {
+            self.theme.knob
+        };
+
+        let half = (SLIDER_KNOB_WIDTH * 0.5).min(bounds.width * 0.5);
+        let start = bounds.x + half;
+        let end = bounds.right() - half;
+        let span = (end - start).max(0.0);
+        let fraction = slider_fraction_value(slider.value, slider.min, slider.max);
+        let center_x = start + fraction * span;
+        let center_y = bounds.y + bounds.height * 0.5;
+        let track_h = SLIDER_TRACK_HEIGHT.min(bounds.height);
+        let knob_w = (half * 2.0).min(bounds.width);
+        let knob_h = SLIDER_KNOB_HEIGHT.min(bounds.height);
+
+        let track = LogicalRect::new(start, center_y - track_h * 0.5, span, track_h);
+        let filled = LogicalRect::new(start, center_y - track_h * 0.5, center_x - start, track_h);
+        let knob = LogicalRect::new(center_x - half, center_y - knob_h * 0.5, knob_w, knob_h);
+
+        for (shape, color) in [(track, track_color), (filled, accent), (knob, knob_color)] {
+            if let Some(physical) =
+                PhysicalRect::from_logical(shape, self.scale, self.physical_size)
+            {
+                list.push(DrawCommand::FillRect {
+                    rect: physical,
+                    color,
+                });
+            }
+        }
+        if focused {
+            list.push(DrawCommand::StrokeRect {
+                rect,
+                color: self.theme.focus_ring,
+                width: focus_ring_width(self.scale),
+            });
         }
     }
 
@@ -971,4 +1973,46 @@ impl Ui {
         self.damage.clear();
         Ok(stats)
     }
+}
+
+/// Fraction of the slider's usable track under logical `x`, clamped to 0..=1.
+///
+/// The usable track starts and ends half a knob width inside the node bounds,
+/// which is exactly where the knob's center can travel. Returns `None` for a
+/// non-finite coordinate or an empty slider.
+fn slider_fraction(bounds: LogicalRect, x: f32) -> Option<f32> {
+    if !x.is_finite() || !bounds.width.is_finite() || bounds.width <= 0.0 {
+        return None;
+    }
+    let half = (SLIDER_KNOB_WIDTH * 0.5).min(bounds.width * 0.5);
+    let start = bounds.x + half;
+    let end = bounds.right() - half;
+    let span = end - start;
+    if span <= f32::EPSILON {
+        return Some(0.5);
+    }
+    Some(((x - start) / span).clamp(0.0, 1.0))
+}
+
+#[inline]
+fn slider_fraction_value(value: f32, min: f32, max: f32) -> f32 {
+    let range = max - min;
+    if !range.is_finite() || range <= 0.0 {
+        return 0.0;
+    }
+    ((value - min) / range).clamp(0.0, 1.0)
+}
+
+/// Opaque colour lerp used for hover/pressed/disabled button fills.
+#[inline]
+fn mix_color(from: Color, to: Color, amount: f32) -> Color {
+    let t = amount.clamp(0.0, 1.0);
+    let mix = |a: u8, b: u8| -> u8 { (f32::from(a) * (1.0 - t) + f32::from(b) * t + 0.5) as u8 };
+    Color::rgb(mix(from.r, to.r), mix(from.g, to.g), mix(from.b, to.b))
+}
+
+#[inline]
+fn focus_ring_width(scale: f32) -> u16 {
+    let width = FOCUS_RING_WIDTH * scale;
+    (width + 0.5).max(1.0) as u16
 }

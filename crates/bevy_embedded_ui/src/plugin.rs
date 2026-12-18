@@ -11,7 +11,11 @@
 //! PostUpdate: UiSet::Bind -> UiSet::Layout -> UiSet::Paint -> UiSet::Present -> UiSet::Ack
 //! ```
 //!
-//! * `UiSet::Input` (PreUpdate) is reserved for the 0005 input adapter.
+//! * `UiSet::Input` (PreUpdate) runs the default `bevy_input` adapter: it
+//!   drains `KeyboardInput` / `MouseButtonInput` / `TouchInput` messages into
+//!   the runtime event queue, then calls `Ui::process_events()` (ensure layout
+//!   → hit test → capture/focus → semantic actions). It runs after
+//!   `bevy_input::InputSystems` and before [`UiSet::Actions`].
 //! * `UiSet::Actions` (PreUpdate) prunes stale [`crate::UiNodeRef`] links and
 //!   drains the runtime action queue into Bevy observers/messages. The same
 //!   cleanup runs again in `UiSet::Ack`, so a node removed by a user system
@@ -39,12 +43,16 @@ use std::sync::Mutex;
 
 use bevy_app::{App, Plugin, PostUpdate, PreUpdate};
 use bevy_ecs::prelude::*;
+use bevy_input::keyboard::KeyboardInput;
+use bevy_input::mouse::MouseButtonInput;
+use bevy_input::touch::TouchInput;
 use embedded_ui_render::{FrameBuffer, Surface, SurfaceInfo};
 use embedded_ui_widgets::{PaintedFrame, Ui, UiLimits};
 
 use crate::action::dispatch_actions;
 use crate::binding::UiBindings;
 use crate::handle::prune_stale_node_refs;
+use crate::input::{UiPointerState, bevy_input_to_ui};
 use crate::status::{PresentOutcome, UiBridgeError, UiErrorKind, UiStatus};
 use crate::surface::{UiSurface, expected_info};
 
@@ -122,12 +130,13 @@ impl From<FrameBuffer> for UiFrameBuffer {
 ///
 /// See the module docs for the schedule each variant lives in and the exact
 /// order. User systems may join any set to be ordered with the pipeline; the
-/// only stages with default systems in 0004 are `Actions`, `Bind`, `Layout`,
-/// `Paint` and `Present`.
+/// only stages with default systems are `Input`, `Actions`, `Bind`, `Layout`,
+/// `Paint` and `Present` (plus stale-link cleanup in `Ack`).
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UiSet {
-    /// `PreUpdate`: reserved for the 0005 input adapter (bevy_input →
-    /// runtime input queue). Runs before [`Self::Actions`].
+    /// `PreUpdate`: the `bevy_input` adapter (keyboard/mouse/touch messages →
+    /// runtime event queue → hit test/capture/focus → semantic actions). Runs
+    /// after `bevy_input::InputSystems` and before [`Self::Actions`].
     Input,
     /// `PreUpdate`: stale `UiNodeRef` cleanup, then action dispatch
     /// (runtime queue → `UiActionEvent` observers and `UiActionMessage`s).
@@ -261,8 +270,17 @@ impl Plugin for EmbeddedUiPlugin {
             .insert_resource(UiFrameBuffer(frame_buffer))
             .insert_resource(UiStatus::default())
             .insert_resource(UiBindings::default())
+            .insert_resource(UiPointerState::default())
             .insert_resource(UiFrameState::default())
-            .add_message::<crate::action::UiActionMessage>();
+            .add_message::<crate::action::UiActionMessage>()
+            // Idempotent: `bevy_input::InputPlugin` may have registered these
+            // already. Registering them here lets a headless app feed input
+            // messages without adding the whole `InputPlugin`; add
+            // `InputPlugin` in a real app so `ButtonInput<KeyCode>` (modifier
+            // state) is populated.
+            .add_message::<KeyboardInput>()
+            .add_message::<MouseButtonInput>()
+            .add_message::<TouchInput>();
 
         // Take the surface out of whichever storage the constructor used.
         // A second `build` of the same plugin value (for another App) falls
@@ -297,6 +315,14 @@ impl Plugin for EmbeddedUiPlugin {
                     .chain()
                     .in_set(UiSet::Actions),
             )
+            // Order after bevy_input's own systems so modifier state
+            // (`ButtonInput<KeyCode>`) is current when key events are mapped.
+            .add_systems(
+                PreUpdate,
+                bevy_input_to_ui
+                    .in_set(UiSet::Input)
+                    .after(bevy_input::InputSystems),
+            )
             .add_systems(PostUpdate, ensure_layout.in_set(UiSet::Layout))
             .add_systems(PostUpdate, paint_frame.in_set(UiSet::Paint))
             .add_systems(PostUpdate, present_frame.in_set(UiSet::Present))
@@ -328,6 +354,10 @@ pub(crate) struct UiFrameState {
     /// Paint's `begin_paint` sees no layout-dirty state (Layout already
     /// consumed it), so Present ORs this into `RenderStats::layout_ran`.
     layout_ran: bool,
+    /// Whether the Input stage's `ensure_layout` ran a layout pass this frame
+    /// (hit testing may need layout before Bind/Layout run). Also ORed into
+    /// `RenderStats::layout_ran` by Present.
+    pub(crate) input_layout_ran: bool,
     /// Painted-but-not-yet-presented frame, taken by Present.
     painted: Option<PaintedFrame>,
     /// Failure from `Ui::begin_paint` (for example a Surface `begin` error),
@@ -398,6 +428,10 @@ fn present_frame(
     mut status: ResMut<UiStatus>,
 ) {
     status.frames = status.frames.saturating_add(1);
+    // `Input` may already have run a layout pass before the Layout stage saw
+    // it; take the flag before any early return so it never leaks to a later
+    // frame.
+    let input_layout_ran = core::mem::take(&mut frame.input_layout_ran);
 
     if !frame.layout_ok {
         frame.painted = None;
@@ -425,7 +459,7 @@ fn present_frame(
         Ok(mut stats) => {
             // Layout (and a hypothetical content-loss full repaint inside
             // `begin_paint`) may already have run before this stage.
-            stats.layout_ran |= frame.layout_ran;
+            stats.layout_ran |= frame.layout_ran || input_layout_ran;
             PresentOutcome::Committed(stats)
         }
         Err(error) => {

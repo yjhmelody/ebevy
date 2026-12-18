@@ -791,7 +791,7 @@ fn widget_text_from_ui(ui: &UiRuntime, node: embedded_ui_core::NodeId) -> String
     match ui.widget(node).expect("widget") {
         Widget::Text(widget) => widget.text.clone(),
         Widget::Button(widget) => widget.label.clone(),
-        Widget::Container(_) => panic!("not a text node"),
+        Widget::Container(_) | Widget::Slider(_) => panic!("not a text node"),
     }
 }
 

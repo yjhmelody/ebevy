@@ -124,20 +124,22 @@ UiTree (layouts + widget data)
 | 绑定 | `BindingTable` 按需 `Vec<Slot>`；`UiLimits.max_bindings` 默认 64，超限 `BindingError::Capacity`；`remove_subtree` 释放指向被删节点的绑定 |
 | Damage 变更记录 | `take_layout_changes`/`take_paint_dirty` 取得 `Vec`（`mem::take` 后由调用者释放）；未计数 |
 | Draw list | 每个 damage 区域新建 `Vec<DrawCommand>`（可带 capacity）；未限制/计数 |
-| 文本 | `TextWidget`/`ButtonWidget` 的内容为 `String`，`set_text` 改变长度时会分配/缩容（`clear`+`push_str`），字形数据是静态表，无字形缓存 |
+| 文本 | `TextWidget`/`ButtonWidget` 的内容为 `String`，`set_text` 改变长度时会分配/缩容（`clear`+`push_str`），字形数据是静态表，无字形缓存；Slider 无文本（值由宿主绑定到 Text 或直接读取） |
 | 像素目标 | `FrameBuffer` 一次性 `Vec<u8>`，大小 = 宽×高×bpp；没有内部 resize 支持 |
 | Surface | 由平台/适配器负责；测试 recorder 保存拷贝用于断言 |
-| Action 队列 | `Ui` 内 `VecDeque<UiAction>`，固定上限 `ACTION_QUEUE_CAPACITY = 16`；满时 `ActionError::QueueFull`，不静默丢弃；`remove_subtree` 清理已删子树的入队动作；0004 的 Bevy adapter 每帧在 Actions 阶段 drain |
+| Input 队列（0005） | `Ui` 内 `VecDeque<UiEvent>`，上限 `UiLimits.max_events`（默认 32）；连续同 pointer `PointerMove` 在入队时合并；满时 `InputError::QueueFull { capacity }`，不静默丢弃；`process_events` 逐条 drain；`dispatch_event` 是 enqueue+process 的便捷入口 |
+| Action 队列 | `Ui` 内 `VecDeque<UiAction>`，上限同为 `UiLimits.max_events`（0004 的固定 16 已移除）；满时 `ActionError::QueueFull { capacity }`，不静默丢弃；`remove_subtree` 清理已删子树的入队动作；Bevy adapter 每帧在 Actions 阶段 drain；`UiAction` 含 `f32` 故只派生 `PartialEq` |
+| 焦点/capture 状态（0005） | `Ui` 内固定大小的 `Option<NodeId>`/`Option<Capture>`（focus、hover、capture、pressed、key_pressed），无堆分配、无每节点状态表；focus/hover/capture/disabled 状态在节点删除/隐藏/禁用时清理 |
 | Bevy adapter（0004） | `UiBindings` 每个 source 类型一个 `Vec` 条目 + 投影闭包（`String`/`Color`，仅变化源求值）；`UiStatus::errors()` 有界 8 条；`UiSurface` 非 Send resource；`UiRuntime`/`UiFrameBuffer` 是 newtype，不复制数据 |
 
-**当前已实现的上限**：`max_nodes`（256）、`max_bindings`（64）、固定 `DirtyRegions<8>`、
-固定 action 队列容量 16。
+**当前已实现的上限**：`max_nodes`（256）、`max_bindings`（64）、`max_events`（32，输入
+事件与 action 队列各一份）、固定 `DirtyRegions<8>`、单个 pointer capture / 焦点节点、
+`UiStatus` 有界错误日志 8 条。
 **归属决定（0003 记录；0004 的更新见下）**：
 
-- 事件 / action 队列 → 0005 向 `UiLimits` 加 `max_events` 并定义类型化错误；0004 先加了
-  只服务 Bevy adapter 路径的最小 action 队列（`UiAction::Click(NodeId)` + 每节点
-  `ActionId` 标签 + 固定 `ACTION_QUEUE_CAPACITY = 16`），不改 `UiLimits`；0005 做输入/
-  焦点时把容量移入 `UiLimits::max_events`。
+- 事件 / action 队列 → **0005 已落地**：`UiLimits::max_events`（默认 32）同时约束输入
+  事件队列与 action 队列；`ACTION_QUEUE_CAPACITY = 16` 已删除；超限分别返回
+  `InputError::QueueFull` / `ActionError::QueueFull`（capacity = `max_events`）。
 - 树深 `max_depth` 与 draw command 上限 `max_draw_commands` → 0006 实现（字段放在
   `UiLimits`，draw command 限额由 render/paint 路径执行）；当前 `DrawList` 仍是无上限 `Vec`。
 - 文本/字形缓存预算 → 文本里程碑 0008。
@@ -146,9 +148,9 @@ UiTree (layouts + widget data)
 
 ### 2.3 内存/预算的下一步
 
-- 沿用 `UiLimits` 作为唯一应用可见预算对象，按 0003 的归属决定增量加字段（事件在 0005，
-  深度与 draw command 在 0006，文本缓存在 0008）；每项有 `Err(Capacity)` 类错误与测试。
-  0004 的 action 队列是固定常量，0005 会把它并入 `UiLimits::max_events`。
+- 沿用 `UiLimits` 作为唯一应用可见预算对象，按 0003 的归属决定增量加字段（事件/action
+  已在 0005 并入 `max_events`；深度与 draw command 在 0006，文本缓存在 0008）；每项有
+  `Err(Capacity)` 类错误与测试。
 - 记录分配计数/峰值（至少 host）；对 target 的堆使用做保守估计并标注「未测量」。
 - 热路径减少 `Vec`/`String` 重新分配：scratch 复用、`InlineStr` 类栈缓冲（借鉴 VUT/mirui），
   但必须先测量，不可用「看起来更省」替代证据。

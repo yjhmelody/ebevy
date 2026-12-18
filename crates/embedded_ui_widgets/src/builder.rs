@@ -10,6 +10,7 @@ use embedded_ui_core::{FlexDirection, LayoutStyle, NodeId};
 use crate::action::ActionId;
 use crate::binding::BindingId;
 use crate::ui::{Ui, UiError};
+use crate::widget::SliderSpec;
 
 /// A parent-stack builder for the retained tree.
 ///
@@ -159,6 +160,32 @@ impl<'a> UiBuilder<'a> {
             return Err(error);
         }
         Ok(node)
+    }
+
+    /// Add a horizontal slider with the default v0 style.
+    pub fn slider(&mut self, spec: SliderSpec) -> Result<NodeId, UiError> {
+        let parent = self.parent_or_err()?;
+        self.ui.slider(parent, spec)
+    }
+
+    /// Add a slider and attach an opaque action tag to it. On failure the new
+    /// slider is removed again before the error returns.
+    pub fn slider_with_action(
+        &mut self,
+        spec: SliderSpec,
+        action: ActionId,
+    ) -> Result<NodeId, UiError> {
+        let node = self.slider(spec)?;
+        if let Err(error) = self.set_action(node, action) {
+            let _ = self.ui.remove_subtree(node);
+            return Err(error);
+        }
+        Ok(node)
+    }
+
+    /// Enable or disable a button/slider (see [`Ui::set_disabled`]).
+    pub fn set_disabled(&mut self, node: NodeId, disabled: bool) -> Result<(), UiError> {
+        self.ui.set_disabled(node, disabled)
     }
 
     /// Attach an opaque action tag to `node` (see [`Ui::set_action`]).

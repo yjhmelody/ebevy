@@ -91,6 +91,45 @@ impl LogicalRect {
             Self::new(x0, y0, x1 - x0, y1 - y0)
         }
     }
+
+    /// Whether `point` lies inside the half-open rectangle
+    /// (`x <= point.x < right`, `y <= point.y < bottom`).
+    ///
+    /// The half-open convention matches [`PhysicalRect::contains`]: the far
+    /// edge is not part of the rectangle, so adjacent controls never both
+    /// claim the same logical pixel. Empty rectangles contain no point.
+    #[inline]
+    pub fn contains(self, point: LogicalPoint) -> bool {
+        !self.is_empty()
+            && point.x >= self.x
+            && point.x < self.right()
+            && point.y >= self.y
+            && point.y < self.bottom()
+    }
+}
+
+/// A position in logical pixels, with the origin at the top-left.
+///
+/// Pointer events carry this unit. The host converts physical window pixels to
+/// this logical space before feeding the runtime; the runtime never applies
+/// the surface `scale` a second time to event coordinates.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LogicalPoint {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl LogicalPoint {
+    pub const ZERO: Self = Self { x: 0.0, y: 0.0 };
+
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+
+    #[inline]
+    pub fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite()
+    }
 }
 
 /// A width/height in physical pixels.
@@ -280,5 +319,17 @@ mod tests {
         assert_eq!(a.intersect(b), PhysicalRect::new(5, 5, 5, 5));
         assert!(a.intersects(b));
         assert!(!a.intersects(PhysicalRect::new(10, 0, 5, 5)));
+    }
+
+    #[test]
+    fn logical_contains_uses_half_open_bounds() {
+        let rect = LogicalRect::new(10.0, 20.0, 30.0, 10.0);
+        assert!(rect.contains(LogicalPoint::new(10.0, 20.0)));
+        assert!(rect.contains(LogicalPoint::new(39.5, 29.5)));
+        assert!(!rect.contains(LogicalPoint::new(40.0, 20.0)));
+        assert!(!rect.contains(LogicalPoint::new(10.0, 30.0)));
+        assert!(!rect.contains(LogicalPoint::new(9.9, 20.0)));
+        assert!(!LogicalRect::ZERO.contains(LogicalPoint::ZERO));
+        assert!(!rect.contains(LogicalPoint::new(f32::NAN, 20.0)));
     }
 }

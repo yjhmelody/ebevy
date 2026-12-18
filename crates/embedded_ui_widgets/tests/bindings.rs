@@ -197,6 +197,7 @@ fn binding_capacity_is_explicit() {
         UiLimits {
             max_nodes: 16,
             max_bindings: 1,
+            ..UiLimits::default()
         },
     );
     let root = small

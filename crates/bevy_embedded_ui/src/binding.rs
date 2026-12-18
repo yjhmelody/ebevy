@@ -16,8 +16,8 @@
 //! that entity. Value equality (via the 0003 update path) then suppresses
 //! writes that would not change the UI.
 
+use bevy_platform::collections::{HashMap, HashSet};
 use std::any::{Any, TypeId, type_name};
-use std::collections::{HashMap, HashSet};
 
 use bevy_app::{App, PostUpdate};
 use bevy_ecs::prelude::*;

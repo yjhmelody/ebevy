@@ -6,9 +6,8 @@ mod support;
 use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
 use bevy_embedded_ui::{
-    ACTION_QUEUE_CAPACITY, ActionError, ActionId, AppUiExt, EmbeddedUiPlugin, LogicalSize,
-    PixelFormat, UiAction, UiActionEvent, UiActionMessage, UiBridgeError, UiErrorKind, UiRuntime,
-    UiStatus,
+    ActionError, ActionId, AppUiExt, EmbeddedUiPlugin, LogicalSize, PixelFormat, UiAction,
+    UiActionEvent, UiActionMessage, UiBridgeError, UiErrorKind, UiLimits, UiRuntime, UiStatus,
 };
 use embedded_ui_core::TreeError;
 use support::*;
@@ -29,13 +28,17 @@ fn read_messages(mut reader: MessageReader<UiActionMessage>, mut buffered: ResMu
 }
 
 fn build_app() -> (App, SharedHandle, TestView) {
+    build_app_with_limits(UiLimits::default())
+}
+
+fn build_app_with_limits(limits: UiLimits) -> (App, SharedHandle, TestView) {
     let viewport = LogicalSize::new(240.0, 240.0);
     let (surface, handle) = SharedSurface::new(viewport, 1.0, PixelFormat::Rgb888);
     let info = surface.info();
     let mut app = App::new();
     app.init_resource::<Observed>();
     app.init_resource::<Buffered>();
-    app.add_plugins(EmbeddedUiPlugin::deferred(info));
+    app.add_plugins(EmbeddedUiPlugin::deferred(info).with_limits(limits));
     let view = app.ui(test_view).unwrap();
     app.insert_ui_surface(surface).unwrap();
     app.add_observer(|event: On<UiActionEvent>, mut observed: ResMut<Observed>| {
@@ -237,8 +240,13 @@ fn actions_enqueued_by_an_observer_wait_for_the_next_frame() {
 
 #[test]
 fn queue_is_bounded_and_reports_a_typed_error() {
-    let (mut app, _handle, view) = build_app();
-    for _ in 0..ACTION_QUEUE_CAPACITY {
+    // The action queue uses the same configured `max_events` budget as the
+    // input event queue.
+    let (mut app, _handle, view) = build_app_with_limits(UiLimits {
+        max_events: 4,
+        ..UiLimits::default()
+    });
+    for _ in 0..4 {
         app.enqueue_ui_action(UiAction::Click(view.button)).unwrap();
     }
     let error = app
@@ -248,20 +256,17 @@ fn queue_is_bounded_and_reports_a_typed_error() {
         matches!(
             error,
             UiBridgeError::Runtime(UiErrorKind::Action(ActionError::QueueFull { capacity }))
-                if capacity == ACTION_QUEUE_CAPACITY
+                if capacity == 4
         ),
         "got {error:?}"
     );
     assert_eq!(
         app.world().resource::<UiRuntime>().pending_action_count(),
-        ACTION_QUEUE_CAPACITY,
+        4,
         "the rejected action was not enqueued"
     );
     app.update();
-    assert_eq!(
-        app.world().resource::<Observed>().0.len(),
-        ACTION_QUEUE_CAPACITY
-    );
+    assert_eq!(app.world().resource::<Observed>().0.len(), 4);
     assert_eq!(
         app.world().resource::<UiRuntime>().pending_action_count(),
         0

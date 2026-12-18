@@ -22,11 +22,13 @@ test:
 
 # Dependency boundary guard (cargo tree):
 # - shared crates and the plain hosts must stay Bevy-free;
-# - bevy_embedded_ui must not pull bevy_ui/bevy_render/wgpu/bevy_winit/naga,
-#   nor the desktop-only Bevy stacks (text, sprite, asset, window, ...).
+# - bevy_embedded_ui may pull bevy_app, bevy_ecs, bevy_input and their small
+#   math/platform/utility dependencies, but must not pull bevy_ui/bevy_render/
+#   wgpu/bevy_winit/naga, nor the desktop-only Bevy stacks (text, sprite,
+#   asset, window, ...). A windowed cursor feed is the host's job (0005).
 deps:
     @echo "checking shared crates and plain hosts are Bevy-free..."
-    @for crate in embedded_ui_core embedded_ui_render embedded_ui_widgets shared_view dashboard mcu_sim; do \
+    @for crate in embedded_ui_core embedded_ui_render embedded_ui_widgets shared_view dashboard mcu_sim interactive; do \
         if cargo tree -p "$crate" -e normal --prefix none | grep -Eq '^bevy_[a-z_]+ v'; then \
             echo "error: $crate depends on a Bevy crate"; \
             cargo tree -p "$crate" -e normal --prefix none | grep -E '^bevy_'; \
@@ -60,3 +62,8 @@ demo:
 # Build the 240x240 RGB565 MCU simulator snapshots (PPM + raw RGB565).
 mcu-demo:
     cargo run -p mcu_sim
+
+# Build the 320x240 headless interactive settings demo: scripted pointer/key
+# events, PPM snapshots and printed damage/flush/layout stats.
+interactive-demo:
+    cargo run -p interactive

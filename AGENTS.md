@@ -15,13 +15,16 @@ changing architecture.
 - Dependency direction: `embedded_ui_core` ← `embedded_ui_render` ←
   `embedded_ui_widgets` ← `bevy_embedded_ui` (implemented in 0004; host-only std
   crate). Core must keep working without Bevy; only `bevy_embedded_ui` may depend
-  on Bevy, and only on the minimal `bevy_app`/`bevy_ecs` crates pinning 0.20.1.
+  on Bevy, and only on the minimal `bevy_app`/`bevy_ecs`/`bevy_input` crates
+  pinning 0.20.1 (no `bevy_ui`/`bevy_render`/`bevy_window`/`bevy_winit`/`wgpu`).
+  `just deps` guards this boundary.
 - The retained UI tree, layout geometry, invalidation, damage, focus and
   binding state belong to the UI runtime. Do not turn every widget property
   into an ECS component; do not create another ECS.
 - v0 accepts `alloc`. It does not accept unbounded growth: nodes, depth,
-  damage regions, events, draw lists and caches need an explicit limit and a
-  typed error. Never silently drop damage. Do not claim zero allocation.
+  damage regions, events, action queues, draw lists and caches need an explicit
+  limit and a typed error. Never silently drop damage or input. Do not claim
+  zero allocation.
 - Layout is Taffy 0.14 behind our own style/API, `f32` logical geometry, integer
   physical damage. Do not add a second layout engine or switch to Q24.8 without
   a recorded decision and measurements.
@@ -54,11 +57,14 @@ changing architecture.
 
 ## Current milestone state
 
-`0001`–`0004` are complete for their defined slices (see `docs/STATUS.md` for the
+`0001`–`0005` are complete for their defined slices (see `docs/STATUS.md` for the
 exact boundary, unverified items and the recorded placement of the remaining
-budgets); `0005` (input/focus/interaction) and `0006` (embedding
-hardening/hardware) are not implemented. `bevy_embedded_ui` is a host-only std
-crate and 0004 did not run Bevy on an MCU; `UiSet::Input` is reserved and there is
-no pointer/key handling yet. The accepted design report is the source for the six
-contracts and the full roadmap; this file only restates the constraints an agent
-must not break.
+budgets); `0006` (embedding hardening/hardware) is not implemented.
+`bevy_embedded_ui` is a host-only std crate and Bevy has not run on an MCU.
+`UiSet::Input` now hosts the `bevy_input` adapter; the cursor position is
+forwarded by the host (`set_ui_pointer_position` / `queue_ui_event`) because the
+adapter does not depend on `bevy_window`. Input/focus state lives in `Ui`
+(`input`/`focus` modules, no second ECS); there is still no CJK/IME, gesture,
+multi-touch, explicit tab index, accessibility or real-hardware input. The
+accepted design report is the source for the six contracts and the full roadmap;
+this file only restates the constraints an agent must not break.

@@ -399,7 +399,9 @@ pub fn widget_text(app: &App, node: NodeId) -> String {
     match ui.widget(node).expect("widget") {
         Widget::Text(widget) => widget.text.clone(),
         Widget::Button(widget) => widget.label.clone(),
-        Widget::Container(_) => panic!("node {node:?} is not text or a button"),
+        Widget::Container(_) | Widget::Slider(_) => {
+            panic!("node {node:?} is not text or a button")
+        }
     }
 }
 

@@ -9,9 +9,12 @@ publish.workspace = true
 [dependencies]
 bevy_app = { workspace = true }
 bevy_ecs = { workspace = true }
+bevy_input = { workspace = true }
+bevy_platform = { workspace = true }
 embedded_ui_core = { workspace = true }
 embedded_ui_render = { workspace = true }
 embedded_ui_widgets = { workspace = true }
 
 [dev-dependencies]
+bevy_math = { workspace = true }
 shared_view = { workspace = true }

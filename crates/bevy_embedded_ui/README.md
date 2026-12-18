@@ -1,6 +1,6 @@
 # bevy_embedded_ui
 
-Bevy 0.20.1 adapter for the ebevy embedded UI runtime (plan 0004).
+Bevy 0.20.1 adapter for the ebevy embedded UI runtime (plans 0004 and 0005).
 
 It wires the 0003 `Ui` runtime into a Bevy `App`: the `Ui` tree, layout,
 damage, bindings and the software `FrameBuffer` stay in the UI runtime, while
@@ -8,28 +8,34 @@ Bevy owns the application ECS, the schedule, resources and the surface
 resource. The crate is a thin bridge — no second ECS, no `bevy_ui`, no
 `bevy_render`, no per-property UI components.
 
-**Status: 0004 complete for its slice, host-only.** The Bevy layer targets host builds
+**Status: 0004 and 0005 complete for their slices, host-only.** The Bevy layer targets host builds
 (`std`); running Bevy on a bare-metal MCU is a 0006+ topic. Shared crates
 (`embedded_ui_core`, `embedded_ui_render`, `embedded_ui_widgets`) remain
 `no_std + alloc` and do not depend on Bevy.
 
 ## Bevy version, features, upgrade policy
 
-- Pinned **Bevy 0.20.1**: `bevy_app = "=0.20.1"` and `bevy_ecs = "=0.20.1"` with
-  `default-features = false`. These are the only Bevy crates the adapter
-  depends on. `bevy_ui`, `bevy_render`, `bevy_winit`, `wgpu`, `bevy_text`,
-  `bevy_sprite`, `bevy_asset`, `bevy_window`, `bevy_input` and `bevy_time` are
-  **not** in the dependency graph (input/time adapters belong to 0005; a
-  windowed desktop backend is not part of 0004).
+- Pinned **Bevy 0.20.1**: `bevy_app = "=0.20.1"`, `bevy_ecs = "=0.20.1"`,
+  `bevy_input = "=0.20.1"` (features `keyboard`, `mouse`, `touch`) and
+  `bevy_platform = "=0.20.1"` (features `alloc`; its `collections::{HashMap,
+  HashSet}` back the adapter registries), all with `default-features = false`.
+  `bevy_input` brings its small `bevy_math`/`bevy_platform`/`bevy_utils`
+  dependencies; `bevy_math` is also a dev-dependency (tests build `Vec2`).
+  `bevy_ui`, `bevy_render`, `bevy_ui_render`, `bevy_winit`, `wgpu`, `naga`,
+  `bevy_text`, `bevy_sprite`, `bevy_asset`, `bevy_window`, `bevy_reflect` and
+  `bevy_time` are **not** in the dependency graph. A windowed desktop backend
+  is not part of 0004/0005; the cursor position is forwarded by the host (see
+  "Input adapter" below).
 - `just deps` checks the normal dependency trees of `bevy_embedded_ui` and the
   shared crates: the shared crates must not contain any Bevy crate, and the
-  adapter must not contain `bevy_ui`, `bevy_render`, `bevy_winit`, `wgpu` or
-  `naga`.
+  adapter must not contain `bevy_ui`, `bevy_ui_render`, `bevy_render`,
+  `bevy_winit`, `wgpu`, `naga` or the other desktop-only Bevy stacks.
 - Upgrade policy: a Bevy bump is its own change. Run the core contract tests
   first, then this adapter's tests (`cargo test -p bevy_embedded_ui`), then
   `just check`; do not let `Cargo.lock` drift in unrelated changes. The
-  adapter uses only `bevy_app` (App/Plugin/schedules/SystemSet) and `bevy_ecs`
-  (resources, queries, change detection, observers, messages).
+  adapter uses only `bevy_app` (App/Plugin/schedules/SystemSet), `bevy_ecs`
+  (resources, queries, change detection, observers, messages) and `bevy_input`
+  (input messages, `ButtonInput<KeyCode>`).
 
 ## Quick start
 
@@ -83,13 +89,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Resource | Kind | Purpose |
 | --- | --- | --- |
-| `UiRuntime` | `Resource` | newtype around `Ui`: retained tree, layout, damage, bindings, action queue (`Deref`/`DerefMut` to `Ui`) |
+| `UiRuntime` | `Resource` | newtype around `Ui`: retained tree, layout, damage, bindings, action queue, input queue/focus/capture/hover/slider state (`Deref`/`DerefMut` to `Ui`) |
 | `UiFrameBuffer` | `Resource` | newtype around `FrameBuffer`: software pixel target, physical size/format from `SurfaceInfo` |
 | `UiSurface` | **non-send resource** | the display sink (`Surface` has no `Send` bound) |
 | `UiBindings` | `Resource` | adapter-owned binding registry (projections + `BindingId`s) |
 | `UiStatus` | `Resource` | per-frame present outcome and typed error report |
+| `UiPointerState` | `Resource` | the host-forwarded logical cursor position used for mouse buttons (0005); `None` until `set_ui_pointer_position` |
 | `UiFrameState` | private `Resource` | Layout → Paint → Present hand-off |
 | `Messages<UiActionMessage>` | `Resource` | buffered semantic actions (`app.add_message` is done by the plugin) |
+| `Messages<KeyboardInput/MouseButtonInput/TouchInput>` | `Resource` | `bevy_input` messages drained by `UiSet::Input` (registered idempotently by the plugin) |
 
 `Ui` and `FrameBuffer` live in the shared crates, which must not depend on
 Bevy, so the adapter cannot implement Bevy's `Resource` for them directly. It
@@ -112,7 +120,8 @@ surface whose `SurfaceInfo` does not match.
 
 `EmbeddedUiPlugin::new(surface)` takes a `Send` surface and installs it in
 `build`. `EmbeddedUiPlugin::with_limits(limits)` overrides the 0003 `UiLimits`
-(`max_nodes`, `max_bindings`); the adapter adds no `UiLimits` fields.
+(`max_nodes`, `max_bindings`, `max_events`); the adapter adds no `UiLimits`
+fields.
 
 ### Non-Send surfaces
 
@@ -151,7 +160,7 @@ PostUpdate: UiSet::Bind -> UiSet::Layout -> UiSet::Paint -> UiSet::Present -> Ui
 
 | Set | Schedule | Default systems / meaning |
 | --- | --- | --- |
-| `Input` | `PreUpdate` | reserved for the 0005 input adapter; no default system |
+| `Input` | `PreUpdate` | `bevy_input_to_ui`: drain `bevy_input` messages into `UiEvent`s, then `Ui::process_events` (ensure layout → hit test → capture/focus → actions); after `bevy_input::InputSystems` |
 | `Actions` | `PreUpdate` | prune stale `UiNodeRef`s, then drain the action queue to observers/messages |
 | `User` | `Update` | optional label for user systems; plain `Update` systems also run before all PostUpdate stages |
 | `Bind` | `PostUpdate` | evaluate bindings of changed sources only |
@@ -173,6 +182,88 @@ stages; `Ui::render` is literally those two calls in sequence, so the 0003
 failure semantics are unchanged: a failed `Surface::begin` happens before any
 paint and does not call `abort`; a failed `flush`/`end` calls `abort`; damage is
 acknowledged only on a successful `end`.
+
+### Input adapter (`UiSet::Input`, 0005)
+
+`bevy_input_to_ui` runs in `PreUpdate`, after `bevy_input::InputSystems` and
+before `UiSet::Actions`, so a `Click`/`ValueChanged` emitted by input is
+dispatched to observers in the same `App::update()`; an observer's Resource
+change then reaches Bind/Layout/Paint of that same frame.
+
+```rust,ignore
+use bevy_input::keyboard::{KeyCode, KeyboardInput};
+use bevy_input::mouse::{MouseButton, MouseButtonInput};
+use bevy_input::ButtonState;
+use bevy_ecs::entity::Entity;
+use bevy_embedded_ui::{AppUiExt, LogicalPoint};
+
+// A windowed host forwards the logical cursor position (bevy_input has no
+// absolute cursor event and this adapter does not depend on bevy_window).
+app.set_ui_pointer_position(LogicalPoint::new(40.0, 26.0))?;
+
+// Mouse messages carry no position: the tracked one is used.
+app.world_mut().write_message(MouseButtonInput {
+    button: MouseButton::Left,
+    state: ButtonState::Pressed,
+    window: Entity::PLACEHOLDER,
+});
+app.world_mut().write_message(MouseButtonInput {
+    button: MouseButton::Left,
+    state: ButtonState::Released,
+    window: Entity::PLACEHOLDER,
+});
+
+// Keyboard messages are mapped by physical KeyCode (Tab/Enter/Space/Escape/
+// arrows). Add `bevy_input::InputPlugin` to populate `ButtonInput<KeyCode>`
+// so Shift is seen (Shift+Tab); without it modifiers are NONE.
+app.world_mut().write_message(KeyboardInput {
+    key_code: KeyCode::Tab,
+    logical_key: bevy_input::keyboard::Key::Tab,
+    state: ButtonState::Pressed,
+    text: None,
+    repeat: false,
+    window: Entity::PLACEHOLDER,
+});
+
+app.update(); // Input stage: messages -> queue -> process_events -> Actions/observers
+```
+
+- **Messages → events.** `KeyboardInput` → `KeyDown`/`KeyUp` using `KeyCode`
+  (`Tab`, `Enter`/`NumpadEnter`, `Space`, `Escape`, arrows; other keys ignored;
+  `repeat` carried). `TouchInput` → pointer aliases (Started/Moved/Ended/
+  Canceled; pointer id `PointerId::touch(id)`; position treated as UI logical
+  coordinates). Left `MouseButtonInput` → pointer down/up at the tracked
+  `UiPointerState` position; other buttons ignored. `EmbeddedUiPlugin`
+  idempotently registers the three message types, so a headless app can
+  `write_message` without `InputPlugin`; a real app should add
+  `bevy_input::InputPlugin` for `ButtonInput<KeyCode>` and the standard input
+  systems.
+- **Cursor position.** `bevy_input` has no absolute pointer event; Bevy 0.20's
+  `CursorMoved` lives in `bevy_window`, which this adapter deliberately does
+  not depend on. A host calls
+  `AppUiExt::set_ui_pointer_position(LogicalPoint)` (records the logical
+  position and enqueues a primary-pointer move so hover updates) on cursor
+  movement, and `clear_ui_pointer_position()` (enqueues a pointer leave) when
+  the cursor leaves. A host with a different coordinate mapping can send
+  complete events with `AppUiExt::queue_ui_event(UiEvent)`. Raw `MouseMotion`
+  is an unfiltered physical delta and is not used for the cursor. A mouse
+  button message with no tracked position is ignored and recorded as
+  `UiBridgeError::PointerPositionUnavailable`.
+- **Events already queued** with `queue_ui_event` are processed by the Input
+  stage of the next `App::update()` (after the messages of that frame are
+  enqueued).
+- **Errors.** Input/action queue overflow, layout failures inside
+  `process_events` and other runtime errors are typed; queue-full errors are
+  recorded in `UiStatus::errors()` as `Runtime(Input/Action(QueueFull))`.
+  A layout failure in the Input stage consumes no event and dispatches no
+  spatial input; the Layout stage reports `PresentOutcome::LayoutFailed` /
+  `layout_error`, the events stay queued and are retried once the tree lays
+  out again. A layout pass run by `ensure_layout` in the Input stage is
+  reported through `UiFrameState::input_layout_ran` and ORed into
+  `RenderStats::layout_ran`.
+- **State.** Input/focus/hover/capture/pressed/slider state stays in
+  `UiRuntime`; `UiPointerState` is only the host's logical cursor cache. No
+  per-property ECS components are added.
 
 ### Present outcome and surface errors
 
@@ -278,8 +369,9 @@ the next source change (or immediately with `unbind_ui`).
 ## Semantic actions
 
 Widgets/core never store closures. The runtime has a bounded action queue
-(`ACTION_QUEUE_CAPACITY = 16`), opaque per-node tags (`ActionId`) and the
-`UiAction::Click(NodeId)` semantic action:
+(capacity `UiLimits::max_events`, default 32, shared with the input event
+queue), opaque per-node tags (`ActionId`) and the semantic actions
+`UiAction::Click(NodeId)` and `UiAction::ValueChanged(NodeId, f32)`:
 
 ```rust,ignore
 let mut refresh = None;
@@ -303,8 +395,8 @@ app.add_systems(Update, |mut actions: MessageReader<UiActionMessage>, mut seen: 
     }
 });
 
-// 0004 has no input yet: the host/test enqueues an action explicitly (0005's
-// input adapter will do this after hit testing).
+// A host/test may still enqueue an action explicitly; 0005 input produces
+// Click / ValueChanged in UiSet::Input before this stage.
 app.enqueue_ui_action(UiAction::Click(refresh))?;
 app.update(); // Actions stage: drain -> write UiActionMessage -> trigger UiActionEvent
 ```
@@ -315,18 +407,23 @@ app.update(); // Actions stage: drain -> write UiActionMessage -> trigger UiActi
   an observer can mutate application state before user `Update` systems and
   before the same frame's Bind stage.
 - The node's tag (`Ui::set_action` / `UiBuilder::set_action` /
-  `UiBuilder::button_with_action`) travels as `tag: Option<ActionId>`.
+  `UiBuilder::button_with_action` / `UiBuilder::slider_with_action`) travels
+  as `tag: Option<ActionId>`.
 - A stale node enqueued before removal is purged by `remove_subtree`; if an
   action is drained for a node removed meanwhile (for example an observer
   removed it while earlier actions of the same batch were dispatching), it is
   dropped and recorded as `StaleAction`.
-- The queue is bounded: a full queue returns `Err(UiError::Action(
-  ActionError::QueueFull { capacity: 16 }))` (mapped to `UiBridgeError` by
-  `enqueue_ui_action`). Actions enqueued while dispatching stay for the next
+- The queue is bounded by `UiLimits::max_events`: a full queue returns
+  `Err(UiError::Action(ActionError::QueueFull { capacity }))` (capacity =
+  `max_events`; mapped to `UiBridgeError` by `enqueue_ui_action`, and recorded
+  in `UiStatus::errors()` when input emission overflows it). An event whose
+  action would overflow is consumed with consistent input state and remaining
+  events stay queued. Actions enqueued while dispatching stay for the next
   frame, so a handler cannot cause an unbounded in-frame loop.
-- Full input/focus/hit-testing is 0005. 0004 ships the registration, queue,
-  dispatch, event/message path and tests; the fixed capacity is interim and
-  0005 moves it to `UiLimits.max_events` together with the input queue.
+- `Click` comes from a button release inside itself or Enter/Space on a
+  focused button; `ValueChanged(node, value)` comes from a slider pointer drag
+  or keyboard step, only when the snapped value actually changed. The three
+  action types derive `PartialEq` (not `Eq`, because of `f32`).
 
 ## Declarative plain-Rust builder
 
@@ -395,19 +492,37 @@ The mcu-sim host uses an RGB565 surface that flushes one pixel window per
 damage region (`begin`/per-region `flush`/`end`, bounded by the 0003 damage set);
 transfer-buffer budgets, DMA and real ESP32-S3 parameters are 0006.
 
+0005 adds a second shared view, `shared_view::settings_view` (`SettingsView`:
+Apply/Reset buttons, a full-width volume slider, a disabled Lock button and
+value/status text; action tags 11–14). `examples/interactive` drives it with a
+deterministic 21-step pointer/key script (`run_demo`), prints per-step
+actions/damage/flush/layout/focus/hover/capture/volume/status and writes PPM
+snapshots (`cargo run -p interactive`). `examples/interactive/tests/parity.rs`
+runs the same script on RGB888 desktop and RGB565 mcu-sim surfaces at 240×240
+and compares actions, damage, flush counts/pixels, layout flags, input state
+and quantized final pixels. This crate's `tests/input.rs` (8 tests) runs the
+same `settings_view` through headless Bevy with `bevy_input` messages and
+`AppUiExt` — the Bevy-side interactive test.
+
 ## Limits and non-goals
 
-- Runtime limits are the 0003 ones (`max_nodes` 256, `max_bindings` 64,
-  `DirtyRegions<8>`); the adapter adds the fixed 16-entry action queue. No
-  tree-depth, draw-command, event-queue or memory budget is claimed here
-  (0005/0006).
-- Not in 0004: input/focus/hit testing (0005), windowing or GPU/`bevy_ui`
-  rendering, themes/animation, CJK text, real hardware/DMA (0006).
-- Bevy is used only for App/Plugin/Schedule/ECS/resources/observers/messages;
+- Runtime limits are `UiLimits { max_nodes: 256, max_bindings: 64, max_events:
+  32 }` plus the compile-time `DirtyRegions<8>`. `max_events` bounds both the
+  input event queue and the action queue (0004's fixed 16-entry action queue is
+  gone). No tree-depth, draw-command or memory budget is claimed here (0006).
+- Not in 0004/0005: windowing or GPU/`bevy_ui` rendering, themes/animation, CJK
+  text/IME, gestures/multi-touch/wheel, explicit tab index, accessibility, real
+  hardware/DMA (0006). The adapter does not depend on `bevy_window`: the host
+  forwards the logical cursor (`set_ui_pointer_position` / `queue_ui_event`),
+  raw `MouseMotion` is not used, and there is no automatic window-focus-loss
+  handling (a host can call `clear_ui_pointer_position`).
+- Bevy is used only for App/Plugin/Schedule/ECS/resources/observers/messages
+  and `bevy_input` messages; the UI runtime, layout (Taffy 0.14) and software
+  rasterizer remain ours and are identical on every host.
   the UI runtime, layout (Taffy 0.14) and software rasterizer remain ours and
   are identical on every host.
-- Tests drive `App::update()` headlessly with `bevy_app`/`bevy_ecs` default
-  features off (single-threaded executor). A full default-feature `bevy` app
+- Tests drive `App::update()` headlessly with `bevy_app`/`bevy_ecs`/`bevy_input`
+  default features off (single-threaded executor). A full default-feature `bevy` app
   (multi-threaded executor, window, render plugins) and texture upload are not
   built or tested; the non-Send Paint/Present systems rely on Bevy's documented
   main-thread execution for `NonSend` parameters.
@@ -416,11 +531,15 @@ transfer-buffer budgets, DMA and real ESP32-S3 parameters are 0006.
 
 ```bash
 cargo test -p bevy_embedded_ui
+cargo test -p bevy_embedded_ui --test input
+cargo test -p interactive
 cargo test -p dashboard --test host_parity
 just check          # fmt-check + clippy + workspace tests + no_std target checks + deps
 just deps           # dependency boundary guard
 cargo tree -p bevy_embedded_ui -e normal --depth 1
 ```
 
-See `docs/STATUS.md` and `docs/plans/0004-bevy-integration.md` for the exact
-verified checklist and anything left unchecked.
+`cargo test -p bevy_embedded_ui` runs 51 integration tests: actions 9, bindings
+12, handles 7, pipeline 14, shared-view 1 and input 8. See `docs/STATUS.md`,
+`docs/plans/0004-bevy-integration.md` and `docs/plans/0005-input-focus.md` for
+the exact verified checklists and anything left unchecked.

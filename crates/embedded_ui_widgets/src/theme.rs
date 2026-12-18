@@ -11,6 +11,14 @@ pub struct Theme {
     pub accent: Color,
     pub accent_text: Color,
     pub border: Color,
+    /// Ring drawn inside a focused button/slider's own bounds (paint-only).
+    pub focus_ring: Color,
+    /// Text colour of a disabled control.
+    pub disabled_text: Color,
+    /// Unfilled slider track.
+    pub track: Color,
+    /// Slider knob.
+    pub knob: Color,
 }
 
 impl Theme {
@@ -23,6 +31,10 @@ impl Theme {
         accent: Color::rgb(70, 190, 178),
         accent_text: Color::rgb(6, 27, 26),
         border: Color::rgb(55, 73, 89),
+        focus_ring: Color::rgb(250, 204, 21),
+        disabled_text: Color::rgb(104, 122, 137),
+        track: Color::rgb(55, 73, 89),
+        knob: Color::rgb(233, 241, 247),
     };
 }
 

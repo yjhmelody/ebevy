@@ -1,7 +1,7 @@
 //! Semantic action queue and action-tag lifecycle tests for the shared runtime.
 
 use embedded_ui_core::{LayoutStyle, LogicalSize, NodeId, TreeError};
-use embedded_ui_widgets::{ACTION_QUEUE_CAPACITY, ActionError, ActionId, Ui, UiAction, UiError};
+use embedded_ui_widgets::{ActionError, ActionId, Ui, UiAction, UiError, UiLimits};
 
 fn tree() -> (Ui, NodeId, NodeId, NodeId) {
     let mut ui = Ui::new(LogicalSize::new(200.0, 120.0));
@@ -43,18 +43,33 @@ fn actions_are_fifo_and_drained_by_the_host() {
 
 #[test]
 fn the_queue_capacity_is_explicit_and_reported() {
-    let (mut ui, _root, a, _b) = tree();
-    for _ in 0..ACTION_QUEUE_CAPACITY {
+    // The action queue shares the configured `max_events` budget with the
+    // input event queue; here it is deliberately tiny.
+    let limits = UiLimits {
+        max_events: 4,
+        ..UiLimits::default()
+    };
+    let mut ui = Ui::with_limits(LogicalSize::new(200.0, 120.0), limits);
+    let root = ui
+        .root(
+            LayoutStyle::column()
+                .width_percent(100.0)
+                .height_percent(100.0),
+        )
+        .unwrap();
+    let a = ui.button(root, "A").unwrap();
+    assert_eq!(ui.max_events(), 4);
+    for _ in 0..4 {
         ui.enqueue_action(UiAction::Click(a)).unwrap();
     }
     let error = ui.enqueue_action(UiAction::Click(a)).unwrap_err();
     assert!(matches!(
         error,
-        UiError::Action(ActionError::QueueFull { capacity }) if capacity == ACTION_QUEUE_CAPACITY
+        UiError::Action(ActionError::QueueFull { capacity }) if capacity == 4
     ));
-    assert_eq!(ui.pending_action_count(), ACTION_QUEUE_CAPACITY);
+    assert_eq!(ui.pending_action_count(), 4);
     // Draining frees room again.
-    assert_eq!(ui.take_actions().len(), ACTION_QUEUE_CAPACITY);
+    assert_eq!(ui.take_actions().len(), 4);
     ui.enqueue_action(UiAction::Click(a)).unwrap();
     assert_eq!(ui.pending_action_count(), 1);
 }
