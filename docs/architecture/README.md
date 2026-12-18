@@ -128,3 +128,20 @@ widget Component，不要把 Surface 塞进 widget 树，不要把 Signal 图当
   失败语义、文本的容量与错误设计、软件优先的渲染器。
 - 不照搬：vut 的 `bevy_ui` 渲染路径与 Bevy 内部耦合；mirui 的自有 ECS、宏 DSL、完整
   widget catalog、VM 与 34 万行实现。理由与证据在 [research report](../research/bevy-embedded-ui-research-and-design.md)。
+
+## 7. 对照 mirui 0.62 的未落位架构（2026-12-18）
+
+本轮对照 [mirui 0.62 架构差距评估](../research/mirui-0.62-architecture-gap-analysis.md) 后，
+以下契约还没有在架构文档或对应 plan 中定稿；它们不影响已完成的 0001–0005，但会影响
+0009/0011/0014/0016 的接口，开工前需要决策记录：
+
+- UI 对象模型：`View`/`ViewRegistry`、`Style`/`StyleSheet`、每实体 `Dirty`/`state`/`property`
+  ——目前是闭合 `Widget` enum + `Ui` 方法；
+- 绘制边界：`Renderer` trait/factory/路由与 fallback/`partial`/`scene`/离屏 texture；
+  当前只有 `rasterize` 自由函数与 `Ui::render(&mut FrameBuffer, &mut Surface)`；
+- 状态层：`Model`/`Signal`/`Computed`/`Effect`/事务/集合尚是 0014 的开放问题；
+- 应用/宿主层：非 Bevy 宿主的 Runner/tick/`AppConfig`/plugin/lifecycle 与 `UiLimits` 配置入口；
+- 离屏/变换/效果，以及 core services、schema、Native API、preview metadata/registry 的具体落位。
+
+现状仍是：Bevy ECS/App 为应用层，`ebevy_core`/`ebevy_render`/`ebevy_widgets` 独立于 Bevy，
+`ebevy_integration` host-only；这些有意差异不因对照而改变。

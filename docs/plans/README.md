@@ -118,9 +118,10 @@
 
 ## Post-v0 与 mirui 能力对标
 
-最终能力目标是对标 mirui 0.61.2。能力域矩阵与差距在
-[mirui 能力对标与差距清单](../research/mirui-capability-parity.md)；它把每个能力域映射到
-下面的 plan（或明确标为有意的架构差异/不做）。依赖总纲是
+最终能力目标是对标 mirui 0.62.0（本地 0.61.2 源码可对照）。能力域矩阵与差距在
+[mirui 能力对标与差距清单](../research/mirui-capability-parity.md)；模块/架构级对照与
+待决策项在 [mirui 0.62 架构对照与差距评估](../research/mirui-0.62-architecture-gap-analysis.md)，
+它把每个能力域映射到下面的 plan（或明确标为有意的架构差异/不做）。依赖总纲是
 [0007 · Post-v0 与 mirui 能力对标路线](0007-post-v0-candidates.md)。
 
 | 编号 | 方向 | 前置 | 备注 |
