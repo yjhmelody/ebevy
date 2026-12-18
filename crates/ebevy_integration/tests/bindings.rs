@@ -6,7 +6,7 @@ mod support;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use ebevy_bevy::{
+use ebevy_integration::{
     AppUiExt, Color, EmbeddedUiPlugin, LogicalSize, PhysicalRect, PixelFormat, PresentOutcome,
     UiBridgeError, UiErrorKind, UiLimits, UiRuntime, UiStatus,
 };
@@ -44,7 +44,12 @@ fn registration_applies_the_current_value_once_and_equal_initial_value_is_free()
         .bind_text_resource::<Reading, _>(view.label, |r| r.text.clone())
         .unwrap();
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 1);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 1);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        1
+    );
 
     // The bind applied the same value: no damage was produced before layout.
     assert!(current_damage(&app).is_empty());
@@ -229,7 +234,12 @@ fn removing_a_component_source_retires_the_binding_with_a_typed_report() {
         other => panic!("unexpected error {other:?}"),
     }
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 0);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        0
+    );
     assert_eq!(widget_text(&app, view.label), "26.8 C", "last value stays");
     assert!(
         current_damage(&app).is_empty(),
@@ -289,7 +299,12 @@ fn removing_a_resource_source_retires_bindings_and_keeps_the_ui_unchanged() {
         status.errors()
     );
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 0);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        0
+    );
     assert!(current_damage(&app).is_empty());
     assert!(committed_stats(&app).damage.is_empty());
     assert_eq!(layout_runs(&app), runs);
@@ -318,7 +333,9 @@ fn stale_binding_after_node_removal_is_dropped_without_stale_access() {
         .unwrap();
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
     assert_eq!(
-        app.world().resource::<ebevy_bevy::UiBindings>().len(),
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
         1,
         "the adapter entry is dropped lazily on the next source evaluation"
     );
@@ -344,7 +361,12 @@ fn stale_binding_after_node_removal_is_dropped_without_stale_access() {
         }
         other => panic!("unexpected error {other:?}"),
     }
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 0);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        0
+    );
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
     // The removal's full-viewport repaint was committed; the stale binding
     // added no damage of its own.
@@ -397,7 +419,12 @@ fn registration_errors_are_typed_and_leave_no_partial_state() {
         } if source.ends_with("Reading")
     ));
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 0);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        0
+    );
 
     // Wrong widget kind: no adapter entry, no runtime binding.
     app.insert_resource(Reading {
@@ -414,7 +441,12 @@ fn registration_errors_are_typed_and_leave_no_partial_state() {
         "got {error:?}"
     );
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 0);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        0
+    );
 
     // Missing entity / component source.
     let empty = app.world_mut().spawn_empty().id();
@@ -444,13 +476,18 @@ fn registration_errors_are_typed_and_leave_no_partial_state() {
         .unwrap_err();
     assert!(matches!(
         error,
-        ebevy_bevy::UiError::Binding(BindingError::WrongProperty { .. })
+        ebevy_integration::UiError::Binding(BindingError::WrongProperty { .. })
     ));
 
     // Unbind releases both sides and is idempotent.
     app.unbind_ui(binding).unwrap();
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 0);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        0
+    );
     app.unbind_ui(binding).unwrap();
     app.update();
     assert!(committed_stats(&app).damage == vec![PhysicalRect::new(0, 0, 240, 240)]);
@@ -487,7 +524,12 @@ fn binding_capacity_is_a_typed_error_and_keeps_earlier_bindings_working() {
         "got {error:?}"
     );
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 1);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 1);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        1
+    );
 
     app.insert_ui_surface(surface).unwrap();
     app.update();
@@ -553,7 +595,12 @@ fn the_error_log_is_bounded_and_counts_dropped_errors() {
         );
     }
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 10);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 10);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        10
+    );
     app.update();
 
     // Removing the label's subtree releases all ten runtime bindings. The
@@ -566,7 +613,10 @@ fn the_error_log_is_bounded_and_counts_dropped_errors() {
     app.update();
 
     let status = app.world().resource::<UiStatus>();
-    assert_eq!(status.errors().len(), ebevy_bevy::MAX_REPORTED_ERRORS);
+    assert_eq!(
+        status.errors().len(),
+        ebevy_integration::MAX_REPORTED_ERRORS
+    );
     assert_eq!(status.dropped_errors(), 2);
     assert!(
         status
@@ -578,7 +628,12 @@ fn the_error_log_is_bounded_and_counts_dropped_errors() {
         status.last_error(),
         Some(UiBridgeError::StaleBinding { .. })
     ));
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 0);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        0
+    );
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 0);
 
     // Clearing the log resets the dropped counter too.
@@ -616,7 +671,12 @@ fn a_component_removed_and_reinserted_in_the_same_frame_keeps_its_binding() {
     app.update();
 
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 1);
-    assert_eq!(app.world().resource::<ebevy_bevy::UiBindings>().len(), 1);
+    assert_eq!(
+        app.world()
+            .resource::<ebevy_integration::UiBindings>()
+            .len(),
+        1
+    );
     assert_eq!(widget_text(&app, view.label), "26.8 C");
     assert!(app.world().resource::<UiStatus>().errors().is_empty());
     let stats = committed_stats(&app);

@@ -28,7 +28,7 @@ updated: "2026-12-18"
 - [x] 形成并接受 [决策记录 0001](../decisions/0001-v0-direction.md)：独立 UiTree + Bevy 应用层、
   `no_std + alloc`、Taffy 0.14、软件渲染优先、ESP32-S3 首目标、ASCII 文本 v0。
 - [x] 建立 workspace 与依赖方向：`ebevy_core` → `ebevy_render` → `ebevy_widgets`；
-  `ebevy_bevy` 留到 0004，不在 core 依赖中出现。
+  `ebevy_integration` 留到 0004，不在 core 依赖中出现。
 - [x] 写 core 基础：代际 `NodeId`、`UiTree<D>`、`LayoutStyle`、逻辑/物理几何、
   `DirtyRegions<N>`、容量错误。
 - [x] 实现 Taffy 0.14 适配（`taffy-layout` 可选 feature）：row/column、padding、gap、

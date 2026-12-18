@@ -5,11 +5,11 @@ mod support;
 
 use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
-use ebevy_bevy::{
+use ebevy_core::TreeError;
+use ebevy_integration::{
     ActionError, ActionId, AppUiExt, EmbeddedUiPlugin, LogicalSize, PixelFormat, UiAction,
     UiActionEvent, UiActionMessage, UiBridgeError, UiErrorKind, UiLimits, UiRuntime, UiStatus,
 };
-use ebevy_core::TreeError;
 use support::*;
 
 #[derive(Resource, Default)]
@@ -355,7 +355,7 @@ fn set_action_replaces_the_tag_and_builder_action_helper_attaches_it() {
         ui.remove_subtree(view.label).unwrap();
         assert!(matches!(
             ui.set_action(view.label, ActionId(1)),
-            Err(ebevy_bevy::UiError::Tree(TreeError::UnknownNode(id))) if id == view.label
+            Err(ebevy_integration::UiError::Tree(TreeError::UnknownNode(id))) if id == view.label
         ));
     }
     app.enqueue_ui_action(UiAction::Click(view.button)).unwrap();

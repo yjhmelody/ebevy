@@ -6,7 +6,7 @@ mod support;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use ebevy_bevy::{
+use ebevy_integration::{
     ActionId, AppUiExt, Color, EmbeddedUiPlugin, LogicalSize, PhysicalRect, PixelFormat, UiAction,
     UiActionEvent, UiRuntime, UiStatus,
 };
@@ -159,7 +159,7 @@ fn ebevy_shared_view_resource_binding_and_action_observer_in_headless_bevy() {
     assert_eq!(app.world().resource::<UiRuntime>().binding_count(), 3);
     assert!(matches!(
         app.world().resource::<UiStatus>().last,
-        Some(ebevy_bevy::PresentOutcome::Committed(_))
+        Some(ebevy_integration::PresentOutcome::Committed(_))
     ));
     let _ = (temp_binding, status_binding, fill_binding, ActionId(1));
 }

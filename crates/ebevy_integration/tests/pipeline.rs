@@ -8,11 +8,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy_app::{App, PostUpdate, PreUpdate, Update};
 use bevy_ecs::prelude::*;
-use ebevy_bevy::{
+use ebevy_core::{Edges, LayoutStyle};
+use ebevy_integration::{
     AppUiExt, Color, EmbeddedUiPlugin, LogicalSize, PhysicalRect, PixelFormat, PresentOutcome,
     SurfaceError, UiBridgeError, UiErrorKind, UiLimits, UiRuntime, UiSet, UiStatus,
 };
-use ebevy_core::{Edges, LayoutStyle};
 use ebevy_render::Persistence;
 use ebevy_widgets::Widget;
 use support::*;
@@ -345,8 +345,11 @@ fn only_the_changed_source_is_evaluated() {
 
 #[test]
 fn damaged_frames_without_a_surface_install_keep_damage_until_retry() {
-    let info =
-        ebevy_bevy::SurfaceInfo::new(LogicalSize::new(240.0, 240.0), 1.0, PixelFormat::Rgb888);
+    let info = ebevy_integration::SurfaceInfo::new(
+        LogicalSize::new(240.0, 240.0),
+        1.0,
+        PixelFormat::Rgb888,
+    );
     let mut app = App::new();
     app.add_plugins(EmbeddedUiPlugin::deferred(info));
     app.ui(test_view).unwrap();
@@ -594,8 +597,11 @@ fn plugin_constructor_path_works_with_a_send_surface() {
 
 #[test]
 fn a_failed_build_rolls_back_and_reports_typed_errors() {
-    let info =
-        ebevy_bevy::SurfaceInfo::new(LogicalSize::new(240.0, 240.0), 1.0, PixelFormat::Rgb888);
+    let info = ebevy_integration::SurfaceInfo::new(
+        LogicalSize::new(240.0, 240.0),
+        1.0,
+        PixelFormat::Rgb888,
+    );
     let mut app = App::new();
     app.add_plugins(EmbeddedUiPlugin::deferred(info).with_limits(UiLimits {
         max_nodes: 2,
@@ -623,12 +629,15 @@ fn a_failed_build_rolls_back_and_reports_typed_errors() {
 
 #[test]
 fn app_ui_rolls_back_a_new_root_when_the_closure_fails() {
-    let info =
-        ebevy_bevy::SurfaceInfo::new(LogicalSize::new(240.0, 240.0), 1.0, PixelFormat::Rgb888);
+    let info = ebevy_integration::SurfaceInfo::new(
+        LogicalSize::new(240.0, 240.0),
+        1.0,
+        PixelFormat::Rgb888,
+    );
     let mut app = App::new();
     app.add_plugins(EmbeddedUiPlugin::deferred(info));
     let error = app
-        .ui(|ui| -> Result<(), ebevy_bevy::UiError> {
+        .ui(|ui| -> Result<(), ebevy_integration::UiError> {
             ui.root(
                 LayoutStyle::column()
                     .width_percent(100.0)
@@ -639,7 +648,9 @@ fn app_ui_rolls_back_a_new_root_when_the_closure_fails() {
                     Ok(())
                 },
             )?;
-            Err(ebevy_bevy::UiError::Tree(ebevy_core::TreeError::Cycle))
+            Err(ebevy_integration::UiError::Tree(
+                ebevy_core::TreeError::Cycle,
+            ))
         })
         .unwrap_err();
     assert!(

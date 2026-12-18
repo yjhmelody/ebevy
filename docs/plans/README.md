@@ -35,7 +35,7 @@
 | 0001 | [契约 + 可行性](0001-contracts-and-feasibility.md) | **complete** | — | 0002 | workspace、决策、core `no_std + alloc`、Taffy 0.14 适配可编译/测试 |
 | 0002 | [CPU 垂直切片](0002-cpu-vertical-slice.md) | **complete** | 0001 | 0003 | 320×240 软件渲染、基本 widget、黄金哈希、layout/render/widget 测试 |
 | 0003 | [增量运行时](0003-incremental-runtime.md) | **complete** | 0002 | 0004、0005 | layout/paint 分离、damage、绑定/revision、Surface 重试语义完整 |
-| 0004 | [Bevy 集成 + 声明式 API](0004-bevy-integration.md) | **complete** | 0003 | 0005 | `ebevy_bevy` 插件/调度/句柄/builder；同一 view 的 host 预览 |
+| 0004 | [Bevy 集成 + 声明式 API](0004-bevy-integration.md) | **complete** | 0003 | 0005 | `ebevy_integration` 插件/调度/句柄/builder；同一 view 的 host 预览 |
 | 0005 | [输入 / 焦点 / 交互](0005-input-focus.md) | **complete** | 0004 | 0006 | 事件队列、hit-test、focus、Button 交互、首个状态控件（Slider） |
 | 0006 | [嵌入式加固 + 首板](0006-embedding-hardening.md) | **planned** | 0005 | post-v0 | 总预算/容量错误、ESP32-S3 等价模拟、测量证据、实板 gate |
 | 0007 | [Post-v0 候选池](0007-post-v0-candidates.md) | not scheduled | 各自前置 | — | 文本系统、widget 库、主题/动画、无障碍、更多后端 |
@@ -52,7 +52,7 @@
 
 ## 0004 完成情况
 
-- [x] `ebevy_bevy`（Bevy 0.20.1，仅 `bevy_app` + `bevy_ecs`、无默认 feature）；
+- [x] `ebevy_integration`（Bevy 0.20.1，仅 `bevy_app` + `bevy_ecs`、无默认 feature）；
   `just deps` 证明共享 crate/host 无 Bevy、adapter 无 `bevy_ui`/`bevy_render`/`bevy_winit`/`wgpu`
 - [x] `EmbeddedUiPlugin` + `UiRuntime`/`UiFrameBuffer`/非 Send `UiSurface`；命名 `UiSet` 顺序
   `Input → Actions → User → Bind → Layout → Paint → Present → Ack` 有 headless `App::update()` 测试

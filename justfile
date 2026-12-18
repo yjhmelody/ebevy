@@ -22,7 +22,7 @@ test:
 
 # Dependency boundary guard (cargo tree):
 # - shared crates and the plain hosts must stay Bevy-free;
-# - ebevy_bevy may pull bevy_app, bevy_ecs, bevy_input and their small
+# - ebevy_integration may pull bevy_app, bevy_ecs, bevy_input and their small
 #   math/platform/utility dependencies, but must not pull bevy_ui/bevy_render/
 #   wgpu/bevy_winit/naga, nor the desktop-only Bevy stacks (text, sprite,
 #   asset, window, ...). A windowed cursor feed is the host's job (0005).
@@ -35,10 +35,10 @@ deps:
             exit 1; \
         fi; \
     done
-    @echo "checking ebevy_bevy has no render/window/UI-stack dependency..."
-    @if cargo tree -p ebevy_bevy -e normal --prefix none | grep -Eq '^(bevy_ui|bevy_ui_render|bevy_render|bevy_render_macros|bevy_core_pipeline|bevy_sprite|bevy_sprite_render|bevy_text|bevy_asset|bevy_window|bevy_camera|bevy_image|bevy_pbr|bevy_mesh|bevy_shader|bevy_winit|wgpu|wgpu-core|wgpu-hal|naga) v'; then \
+    @echo "checking ebevy_integration has no render/window/UI-stack dependency..."
+    @if cargo tree -p ebevy_integration -e normal --prefix none | grep -Eq '^(bevy_ui|bevy_ui_render|bevy_render|bevy_render_macros|bevy_core_pipeline|bevy_sprite|bevy_sprite_render|bevy_text|bevy_asset|bevy_window|bevy_camera|bevy_image|bevy_pbr|bevy_mesh|bevy_shader|bevy_winit|wgpu|wgpu-core|wgpu-hal|naga) v'; then \
         echo "error: forbidden render/window/UI dependency in the Bevy adapter"; \
-        cargo tree -p ebevy_bevy -e normal --prefix none | grep -E '^(bevy_ui|bevy_ui_render|bevy_render|bevy_winit|wgpu|naga|bevy_text|bevy_sprite|bevy_asset|bevy_window|bevy_core_pipeline) '; \
+        cargo tree -p ebevy_integration -e normal --prefix none | grep -E '^(bevy_ui|bevy_ui_render|bevy_render|bevy_winit|wgpu|naga|bevy_text|bevy_sprite|bevy_asset|bevy_window|bevy_core_pipeline) '; \
         exit 1; \
     fi
     @echo "dependency boundaries ok"

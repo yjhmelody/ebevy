@@ -13,8 +13,8 @@ changing architecture.
   `std`, Bevy, `bevy_ui`, `bevy_render`, `wgpu`, threads and OS services must
   not enter their dependency graphs. Use optional features for anything heavier.
 - Dependency direction: `ebevy_core` ← `ebevy_render` ←
-  `ebevy_widgets` ← `ebevy_bevy` (implemented in 0004; host-only std
-  crate). Core must keep working without Bevy; only `ebevy_bevy` may depend
+  `ebevy_widgets` ← `ebevy_integration` (implemented in 0004; host-only std
+  crate). Core must keep working without Bevy; only `ebevy_integration` may depend
   on Bevy, and only on the minimal `bevy_app`/`bevy_ecs`/`bevy_input` crates
   pinning 0.20.1 (no `bevy_ui`/`bevy_render`/`bevy_window`/`bevy_winit`/`wgpu`).
   `just deps` guards this boundary.
@@ -60,7 +60,7 @@ changing architecture.
 `0001`–`0005` are complete for their defined slices (see `docs/STATUS.md` for the
 exact boundary, unverified items and the recorded placement of the remaining
 budgets); `0006` (embedding hardening/hardware) is not implemented.
-`ebevy_bevy` is a host-only std crate and Bevy has not run on an MCU.
+`ebevy_integration` is a host-only std crate and Bevy has not run on an MCU.
 `UiSet::Input` now hosts the `bevy_input` adapter; the cursor position is
 forwarded by the host (`set_ui_pointer_position` / `queue_ui_event`) because the
 adapter does not depend on `bevy_window`. Input/focus state lives in `Ui`

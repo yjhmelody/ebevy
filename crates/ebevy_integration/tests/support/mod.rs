@@ -1,4 +1,4 @@
-//! Shared helpers for the ebevy_bevy integration tests.
+//! Shared helpers for the ebevy_integration integration tests.
 
 #![allow(dead_code)]
 
@@ -6,11 +6,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use ebevy_bevy::{
+use ebevy_core::{Edges, LayoutStyle};
+use ebevy_integration::{
     FrameBuffer, LogicalSize, NodeId, PhysicalRect, PixelFormat, PixelWindow, Surface,
     SurfaceError, SurfaceInfo,
 };
-use ebevy_core::{Edges, LayoutStyle};
 use ebevy_widgets::{UiBuilder, UiError};
 
 /// One flush recorded by a test surface.
@@ -35,7 +35,7 @@ pub struct SurfaceLog {
     pub fail_next_flush: bool,
     pub fail_next_end: bool,
     pub needs_redraw: bool,
-    pub persistence: ebevy_bevy::ebevy_render::Persistence,
+    pub persistence: ebevy_integration::ebevy_render::Persistence,
 }
 
 impl Default for SurfaceLog {
@@ -49,7 +49,7 @@ impl Default for SurfaceLog {
             fail_next_flush: false,
             fail_next_end: false,
             needs_redraw: false,
-            persistence: ebevy_bevy::ebevy_render::Persistence::Persistent,
+            persistence: ebevy_integration::ebevy_render::Persistence::Persistent,
         }
     }
 }
@@ -165,7 +165,7 @@ impl Surface for SharedSurface {
         self.log.borrow_mut().aborts += 1;
     }
 
-    fn persistence(&self) -> ebevy_bevy::ebevy_render::Persistence {
+    fn persistence(&self) -> ebevy_integration::ebevy_render::Persistence {
         self.log.borrow().persistence
     }
 
@@ -255,7 +255,7 @@ impl Surface for SendSurface {
         self.log.lock().expect("surface log lock").aborts += 1;
     }
 
-    fn persistence(&self) -> ebevy_bevy::ebevy_render::Persistence {
+    fn persistence(&self) -> ebevy_integration::ebevy_render::Persistence {
         self.log.lock().expect("surface log lock").persistence
     }
 
@@ -300,7 +300,7 @@ pub fn test_view(ui: &mut UiBuilder<'_>) -> Result<TestView, UiError> {
                     },
                 )?,
             );
-            button = Some(ui.button_with_action("Refresh", ebevy_bevy::ActionId(7))?);
+            button = Some(ui.button_with_action("Refresh", ebevy_integration::ActionId(7))?);
             Ok(())
         },
     )?;
@@ -364,8 +364,8 @@ pub fn changed_pixels(before: &[u8], after: &[u8], width: u16, height: u16) -> V
 // --- App inspection helpers -------------------------------------------------
 
 use bevy_app::App;
-use ebevy_bevy::{PresentOutcome, RenderStats, UiRuntime, UiStatus};
 use ebevy_core::LogicalRect;
+use ebevy_integration::{PresentOutcome, RenderStats, UiRuntime, UiStatus};
 use ebevy_widgets::Widget;
 
 /// Runs of the layout pass in `Ui`.
@@ -416,6 +416,6 @@ pub fn committed_stats(app: &App) -> RenderStats {
 /// Current RGB888 bytes of the Bevy-owned frame buffer.
 pub fn frame_rgb(app: &App) -> Vec<u8> {
     app.world()
-        .resource::<ebevy_bevy::UiFrameBuffer>()
+        .resource::<ebevy_integration::UiFrameBuffer>()
         .to_rgb888()
 }

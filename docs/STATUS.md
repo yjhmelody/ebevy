@@ -12,7 +12,7 @@ and the shared view (compile checks, not run results).
 | **0001** — contracts + feasibility | **complete for this slice** | Workspace and decision record exist. `ebevy_core` builds `no_std + alloc`, with and without the Taffy feature. Taffy 0.14 layout tests pass. Layout/damage/tree tests pass. `cargo check` for core, render and widgets on `riscv32imac-unknown-none-elf` passes. |
 | **0002** — CPU vertical slice | **complete for the v0 widget subset** | 320x240 headless dashboard writes PPM snapshots (`cargo run -p ebevy_dashboard`). Container/panel/text/button render through the software rasterizer. A FNV-1a golden hash test pins the initial frame. Layout unit tests cover padding/gap/measurement/hidden nodes. |
 | **0003** — incremental path | **complete for this slice** | Layout vs paint invalidation, old ∪ new bounds, bounded `DirtyRegions<8>` (merge on overflow, core unit + `Ui::render` integration), paint-only updates without layout, Surface begin/flush/end/abort transaction semantics (failed begin needs no abort; failed flush/end abort; damage kept for retry), `needs_redraw` full repaint, transient full repaint, explicit node/binding capacity errors, minimal revisioned bindings, structural add/remove/reparent damage, same-value no-ops, typed non-corrupting layout failure, and the v0 clip rule (viewport-only clip; overflowing children are painted and damaged, never silently skipped). |
-| **0004** — Bevy integration + declarative API | **complete for this slice** | `ebevy_bevy` (Bevy 0.20.1): `EmbeddedUiPlugin` resources + non-Send `UiSurface`, named `UiSet` order (`Input → Actions → User → Bind → Layout → Paint → Present → Ack`), `Changed<Resource>` / `Changed<Component>` bindings over the 0003 revision table, `UiNodeRef`/`UiHandle` lifecycle, plain-Rust `UiBuilder` + `app.ui(...)`, semantic `UiAction` queue → Bevy observer events/messages, typed errors in `UiStatus`. Shared view (`examples/ebevy_shared_view`) used by desktop snapshot (`ebevy_dashboard`), 240x240 RGB565 `ebevy_mcu_sim`, and headless Bevy; parity test compares bounds, damage/flush plans and quantized pixels. |
+| **0004** — Bevy integration + declarative API | **complete for this slice** | `ebevy_integration` (Bevy 0.20.1): `EmbeddedUiPlugin` resources + non-Send `UiSurface`, named `UiSet` order (`Input → Actions → User → Bind → Layout → Paint → Present → Ack`), `Changed<Resource>` / `Changed<Component>` bindings over the 0003 revision table, `UiNodeRef`/`UiHandle` lifecycle, plain-Rust `UiBuilder` + `app.ui(...)`, semantic `UiAction` queue → Bevy observer events/messages, typed errors in `UiStatus`. Shared view (`examples/ebevy_shared_view`) used by desktop snapshot (`ebevy_dashboard`), 240x240 RGB565 `ebevy_mcu_sim`, and headless Bevy; parity test compares bounds, damage/flush plans and quantized pixels. |
 | **0005** — input / focus / interaction | **complete for this slice** | `UiEvent` (pointer move/down/up/cancel/leave, touch aliases, key down/up, logical coordinates) + bounded event queue sharing `UiLimits::max_events` with the action queue (interim `ACTION_QUEUE_CAPACITY` removed); external-drive API (`enqueue_event`/`process_events`/`dispatch_event`); `ensure_layout` before hit testing (layout failure dispatches nothing and keeps events); hit testing (visible chain, topmost reverse paint order, disabled absorbed, non-interactive descendants route to the nearest interactive ancestor, v0 viewport-only clip); single-pointer capture with paired move/up, leave/cancel/delete/hide/disable semantics; focus manager (tree-order Tab/Shift+Tab with wrap, directional nav over cached geometry, Enter/Space activation, paint-only focus ring, fallback to `None` on delete/hide/disable); `UiAction::{Click, ValueChanged}`; Button hover/pressed/disabled/focus visuals (paint-only); horizontal Slider (pointer drag/click-to-seek, keyboard step, bounds, disabled, `ValueChanged`, local damage); `bevy_input` adapter in `UiSet::Input`; `examples/ebevy_interactive` 21-step headless settings demo + desktop/mcu-sim parity; headless Bevy tests. `just check` passes. |
 | **0006** — embedding hardening + board | **not started** | No ESP32-S3 simulation, no measured stack/heap budget, no real board check. Tree depth, draw-command cap, transfer-buffer/DMA and allocation/timing evidence belong here. |
 
@@ -41,7 +41,7 @@ and the shared view (compile checks, not run results).
   (`SliderSpec`/`SliderWidget`), `set_disabled`/`set_visible`, `UiLimits::max_events`.
   Tests: 16 incremental, 7 bindings, 5 builder, 5 actions, 3 split-present,
   14 input, 5 focus, 9 slider, 5 README doctests (64 integration + 5 doctests).
-- `ebevy_bevy` (host only): `EmbeddedUiPlugin` (Ui/FrameBuffer newtype
+- `ebevy_integration` (host only): `EmbeddedUiPlugin` (Ui/FrameBuffer newtype
   resources + non-send `UiSurface` + bindings/status; `new(Send surface)` and
   `deferred(info)` + `insert_ui_surface(!Send surface)` paths), named `UiSet`
   stages with an explicit chain tested by a headless `App::update()`, `UiStatus`
@@ -167,7 +167,7 @@ Detailed rules are in [architecture/01-contracts.md](architecture/01-contracts.m
   the Layout stage; `UiFrameState::input_layout_ran` is ORed into
   `RenderStats::layout_ran` by Present so that pass is not lost.
 - **Upgrade policy**: Bevy versions are pinned exactly. A bump is a separate
-  change: run the core contract tests, then `cargo test -p ebevy_bevy`,
+  change: run the core contract tests, then `cargo test -p ebevy_integration`,
   then `just check`; no incidental `Cargo.lock` drift.
 - **Non-Send surfaces**: `UiSurface(Box<dyn Surface>)` is a Bevy non-send
   resource used by `NonSendMut` systems; the core `Surface` trait has no `Send`
@@ -335,7 +335,7 @@ cargo test --workspace
 cargo test -p ebevy_widgets --test input
 cargo test -p ebevy_widgets --test focus
 cargo test -p ebevy_widgets --test slider
-cargo test -p ebevy_bevy --test input
+cargo test -p ebevy_integration --test input
 cargo test -p ebevy_interactive
 cargo check -p ebevy_core --no-default-features --target riscv32imac-unknown-none-elf
 cargo check -p ebevy_core --target riscv32imac-unknown-none-elf
@@ -345,7 +345,7 @@ cargo check -p ebevy_shared_view --target riscv32imac-unknown-none-elf
 cargo run -p ebevy_dashboard
 cargo run -p ebevy_mcu_sim
 cargo run -p ebevy_interactive
-cargo tree -p ebevy_bevy -e normal --depth 1
+cargo tree -p ebevy_integration -e normal --depth 1
 ```
 
 The workspace `justfile` groups these as `just check` (fmt-check, clippy, workspace
@@ -360,7 +360,7 @@ for the `no_std` commands (`rustup target add riscv32imac-unknown-none-elf`).
 - `ebevy_render`: 8 unit.
 - `ebevy_widgets`: 64 integration (actions 5, bindings 7, builder 5,
   incremental 16, input 14, focus 5, slider 9, split_present 3) + 5 doctests.
-- `ebevy_bevy`: 52 integration (actions 9, bindings 12, handles 7,
+- `ebevy_integration`: 52 integration (actions 9, bindings 12, handles 7,
   pipeline 14, shared-view 1, input 9); README doctests are `ignore`.
 - `ebevy_shared_view`: 6 integration (dashboard 3, settings 3).
 - `ebevy_dashboard`: 1 host parity.

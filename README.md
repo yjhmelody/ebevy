@@ -8,7 +8,7 @@
 The runtime slice exists: retained tree, Taffy layout adapter, bounded damage tracking,
 software rendering, the Surface contract, a small Text/Button/Panel runtime with
 incremental damage, revision bindings, structural mutation and commit/retry tests.
-0004 adds the host-only `ebevy_bevy` layer (Bevy 0.20.1 plugin, named
+0004 adds the host-only `ebevy_integration` layer (Bevy 0.20.1 plugin, named
 SystemSet schedule, `Changed<Resource>`/`Changed<Component>` bindings, plain-Rust
 builder, `UiNodeRef` handles and a semantic action queue → observer/message path),
 plus a shared dashboard view rendered by a desktop snapshot host and a 240×240
@@ -59,7 +59,7 @@ crates/
   ebevy_core/      # implemented: tree, layout, invalidation, bounded damage
   ebevy_render/    # implemented: DrawCommand, software raster, FrameBuffer, Surface trait
   ebevy_widgets/   # implemented: Ui runtime, widgets/slider, builder, bindings, actions, input/focus
-  ebevy_bevy/      # implemented (0004-0005, host-only): Bevy plugin / schedule / bindings / handles / bevy_input adapter
+  ebevy_integration/      # implemented (0004-0005, host-only): Bevy plugin / schedule / bindings / handles / bevy_input adapter
 examples/
   ebevy_shared_view/     # implemented: host-independent dashboard + settings views (builder only)
   ebevy_dashboard/       # implemented: 320x240 desktop headless snapshot (RGB888 -> PPM)
@@ -68,7 +68,7 @@ examples/
 ```
 
 Dependency direction: `ebevy_core ← ebevy_render ← ebevy_widgets ←
-ebevy_bevy`. The shared crates are `no_std + alloc` and Bevy-free; the Bevy layer is a
+ebevy_integration`. The shared crates are `no_std + alloc` and Bevy-free; the Bevy layer is a
 host-only `std` crate pinned to **Bevy 0.20.1** with only `bevy_app`/`bevy_ecs`/`bevy_input`
 (`default-features = false`; `bevy_input` features `keyboard`/`mouse`/`touch`) — no `bevy_ui`,
 `bevy_render`, `bevy_window`, `bevy_winit` or `wgpu`. `bevy_math` is a dev-dependency only.
@@ -82,7 +82,7 @@ cargo run -p ebevy_dashboard      # desktop headless snapshot: 320x240 RGB888 ->
 cargo run -p ebevy_mcu_sim        # MCU simulator: 240x240 RGB565 -> target/ebevy/mcu-sim/*.ppm + *.rgb565
 cargo run -p ebevy_interactive    # 0005 headless settings demo: 21 scripted steps + PPM snapshots + stats
 cargo test -p ebevy_dashboard --test host_parity   # desktop vs mcu-sim parity
-cargo test -p ebevy_bevy               # headless Bevy plugin/binding/handle/action/input tests
+cargo test -p ebevy_integration               # headless Bevy plugin/binding/handle/action/input tests
 cargo test -p ebevy_interactive                    # 21-step demo assertions + RGB888/RGB565 parity
 just check                  # fmt-check + clippy + workspace tests + no_std checks + deps
 just interactive-demo       # same as `cargo run -p ebevy_interactive`
@@ -121,7 +121,7 @@ hosts differ only in target/surface, how they bind state and how they display:
   `PixelWindow` rows into a display snapshot), 0003 revision bindings, PPM output;
 - **MCU simulator** (`ebevy_mcu_sim`): 240×240 RGB565 `FrameBuffer` + `Rgb565Surface` (partial
   window flushes into a simulated LCD), same view and revision bindings, PPM + raw RGB565;
-- **headless Bevy** (`ebevy_bevy` tests): the same `dashboard_view` through
+- **headless Bevy** (`ebevy_integration` tests): the same `dashboard_view` through
   `app.ui(...)` + `bind_text_resource`/`bind_fill_resource`, with an action observer that
   mutates a Resource and triggers a local redraw in the same `App::update()`.
 
@@ -173,7 +173,7 @@ the only legitimate one). Full transfer-buffer/DMA budgets and ESP32-S3 paramete
   Slider + value/status text) is driven by `examples/ebevy_interactive` (`run_demo`, 21 steps,
   PPM snapshots, per-step damage/flush/layout/focus stats). `tests/parity.rs` runs the same
   script on RGB888 desktop and RGB565 mcu-sim at 240×240 (bounds, actions, damage/flush
-  plans, layout flags, input state and quantized pixels agree). `ebevy_bevy/tests/
+  plans, layout flags, input state and quantized pixels agree). `ebevy_integration/tests/
   input.rs` runs the headless Bevy pointer/keyboard/touch flow.
 
 Not claimed in 0005: CJK/IME/text input, gestures, multi-touch, wheel/inertia, explicit
@@ -196,7 +196,7 @@ Workspace tests include:
   and layout-failure retry, queue bounds/coalescing, scale-2 logical coordinates, Tab/
   Shift+Tab/arrow navigation, Enter/Space, paint-only focus ring and button states, Slider
   drag/keyboard/bounds/disabled/ValueChanged/local damage.
-- `crates/ebevy_bevy/tests/` — headless `App::update()` pipeline and schedule order
+- `crates/ebevy_integration/tests/` — headless `App::update()` pipeline and schedule order
   (14), bindings (12), handles/lifecycle (7), actions (9), shared view via Bevy (1),
   headless input/focus/slider (8). Covers build → layout → paint → present → ack,
   fill/text/same-value resource changes, component bindings, source removal, stale

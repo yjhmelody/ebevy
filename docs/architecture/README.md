@@ -15,7 +15,7 @@
         Bevy Resource / Component / Observer / Schedule
                           │
                           ▼
-              ebevy_bevy（0004，host-only）
+              ebevy_integration（0004，host-only）
          Plugin · Schedule · UiHandle 桥 · 输入/时间适配
                           │
                           ▼
@@ -38,12 +38,12 @@
 **依赖方向固定为**：
 
 ```text
-ebevy_core ← ebevy_render ← ebevy_widgets ← ebevy_bevy
+ebevy_core ← ebevy_render ← ebevy_widgets ← ebevy_integration
 ```
 
 `ebevy_core` 与 `ebevy_render` 是 `#![no_std]` + `alloc`；不得依赖 Bevy、
 `bevy_ui`、`bevy_render`、`wgpu`、`std`、线程或操作系统服务。`ebevy_widgets`
-也是 `no_std + alloc` 并使用前两者。只有 `ebevy_bevy` 和示例宿主允许使用 `std`/Bevy。
+也是 `no_std + alloc` 并使用前两者。只有 `ebevy_integration` 和示例宿主允许使用 `std`/Bevy。
 
 ### 1.1 当前 crate 状态（2026-12-18）
 
@@ -52,7 +52,7 @@ ebevy_core ← ebevy_render ← ebevy_widgets ← ebevy_bevy
 | `ebevy_core` | 已实现（0001–0003；0005 加 `LogicalPoint`/`contains`） | 代际 `NodeId` 保留树、`LayoutStyle`、Taffy 0.14 适配、`DirtyRegions<N>`、逻辑/物理几何 |
 | `ebevy_render` | 已实现（0002–0003） | `DrawCommand`、软件光栅器、`FrameBuffer`、像素格式、`Surface` 契约、`PixelWindow` |
 | `ebevy_widgets` | 已实现（0002–0005） | `Ui` 编排、Container/Text/Button/Slider、增量 damage、revision 绑定、结构 add/remove/reparent、`RenderStats`、`Theme`、0005 的输入/队列/hit-test/capture/focus/键盘导航与交互视觉 |
-| `ebevy_bevy` | 已实现（0004–0005，host-only） | Bevy 0.20.1 插件、Schedule 桥、`Changed<T>` 绑定、句柄、语义 action 路径、声明式 API 入口；0005 的 `bevy_input` 适配器（`UiSet::Input`、`UiPointerState`）；无窗口/时间适配 |
+| `ebevy_integration` | 已实现（0004–0005，host-only） | Bevy 0.20.1 插件、Schedule 桥、`Changed<T>` 绑定、句柄、语义 action 路径、声明式 API 入口；0005 的 `bevy_input` 适配器（`UiSet::Input`、`UiPointerState`）；无窗口/时间适配 |
 | `examples/ebevy_shared_view` | 已实现（0004–0005） | host 无关的共享 dashboard view 与 settings view（仅 builder）；desktop / mcu-sim / headless Bevy / interactive 共用 |
 | `examples/ebevy_dashboard` | 已实现（0002；0004 改为共享 view 的 desktop 快照宿主） | RGB888 headless snapshot，输出 PPM 与统计；`host_parity` 对比 mcu-sim |
 | `examples/ebevy_mcu_sim` | 已实现（0004） | 240×240 RGB565 模拟屏宿主，输出 PPM + 原始 RGB565 |

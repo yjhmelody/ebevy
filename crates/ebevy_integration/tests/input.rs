@@ -12,7 +12,7 @@ use bevy_input::keyboard::{Key as BevyKey, KeyCode, KeyboardInput, NativeKey};
 use bevy_input::mouse::{MouseButton, MouseButtonInput};
 use bevy_input::touch::{TouchInput, TouchPhase};
 use bevy_math::Vec2;
-use ebevy_bevy::{
+use ebevy_integration::{
     AppUiExt, EmbeddedUiPlugin, InputError, LogicalPoint, LogicalSize, NodeId, PhysicalRect,
     PixelFormat, PointerId, PresentOutcome, RenderStats, UiAction, UiActionEvent, UiBridgeError,
     UiErrorKind, UiEvent, UiLimits, UiRuntime, UiStatus,

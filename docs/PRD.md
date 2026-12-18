@@ -33,7 +33,7 @@
 | 层次 | 面向谁 | 提供什么 |
 | --- | --- | --- |
 | **Embedded UI Core** | 嵌入式开发者、平台适配者 | `no_std + alloc` 的保留式 UI Runtime：树、布局、绑定、脏区、输入/焦点、绘制命令、Surface/Renderer 契约；不依赖 Bevy |
-| **Bevy GUI** | Bevy 应用开发者 | `ebevy_bevy` 插件、与 Bevy ECS/App/Input/Time 的薄适配、声明式易用 API、桌面/模拟预览 |
+| **Bevy GUI** | Bevy 应用开发者 | `ebevy_integration` 插件、与 Bevy ECS/App/Input/Time 的薄适配、声明式易用 API、桌面/模拟预览 |
 
 Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时前提。
 
@@ -150,7 +150,7 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 | FR-08 | `needs_redraw` / Persistent vs Transient 语义 | P0 | 内容丢失或 Transient 有 damage → 全屏重绘；无 damage 的帧不 flush。0003 |
 | FR-09 | 软件渲染：填充、描边、文本、clip；物理像素格式 | P0 | RGB565 / RGB565Swapped / RGB888 / RGBA8888；bitmap 文本。0002 |
 | FR-10 | 文本 v0：单行 ASCII 位图测量与光栅 | P0 | 8x8 cell、整数倍 scale；无整形、wrap、CJK。0002 |
-| FR-11 | Bevy 集成：Plugin、Schedule 驱动、Resource/状态适配 | P1 | `ebevy_bevy` 是唯一的 Bevy 依赖入口；共享 core 不依赖 Bevy。0004 |
+| FR-11 | Bevy 集成：Plugin、Schedule 驱动、Resource/状态适配 | P1 | `ebevy_integration` 是唯一的 Bevy 依赖入口；共享 core 不依赖 Bevy。0004 |
 | FR-12 | 声明式 builder + ECS 句柄 API | P1 | 常规应用不手写大量 Entity/Component；同时保留 ECS 可控路径。0004 |
 | FR-13 | 绑定/响应式更新（最小 revision 机制） | P1 | 值不变不失效；变更门控；不引入通用 Computed/Effect 图作为 v0 前提。0003–0004 |
 | FR-14 | 输入、命中、焦点、基本交互 | P1 | 输入队列有界；先 ensure_layout 再 hit-test；按钮 press/release；Tab 顺序。0005 |
@@ -241,7 +241,7 @@ app.add_observer(|event: On<UiActionEvent>, mut clicks: ResMut<Clicks>| { /* ...
 | 0001 | 契约与可行性 | 决策记录、workspace、core 基础、Taffy no_std 适配 |
 | 0002 | CPU 垂直切片 | 软件渲染、基本 widget、快照与 golden |
 | 0003 | 增量运行时 | layout/paint 失效、damage、Surface 事务、重试语义；**已完成（本切片）** |
-| 0004 | Bevy 集成 + 声明式 API | `ebevy_bevy` 插件、调度、句柄、builder |
+| 0004 | Bevy 集成 + 声明式 API | `ebevy_integration` 插件、调度、句柄、builder |
 | 0005 | 输入 / 焦点 / 交互 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
 | 0006 | 嵌入式加固 / 首板 | 全套预算、ESP32-S3 模拟、实板 gate |
 | 之后 | 文本、更多 widget、主题、动画、a11y… | 独立 plan，不阻塞 v0 |
@@ -279,7 +279,7 @@ app.add_observer(|event: On<UiActionEvent>, mut clicks: ResMut<Clicks>| { /* ...
 | **Presenter / Target** | 当前实现中的 `FrameBuffer` 绘制目标和由 Runtime 控制的 `render` 流程 |
 | **Binding** | 应用状态到 UI 属性的声明式关联，带 revision/相等门控 |
 | **Host** / **mcu-sim** | 主机预览端 / 用嵌入式参数但运行在主机上的模拟显示端 |
-| **Bevy 集成层** | `ebevy_bevy`：插件、调度、句柄、输入/时间适配；不产生第二套 ECS |
+| **Bevy 集成层** | `ebevy_integration`：插件、调度、句柄、输入/时间适配；不产生第二套 ECS |
 
 ---
 

@@ -1,4 +1,4 @@
-# ebevy_bevy
+# ebevy_integration
 
 Bevy 0.20.1 adapter for the ebevy embedded UI runtime (plans 0004 and 0005).
 
@@ -26,12 +26,12 @@ resource. The crate is a thin bridge — no second ECS, no `bevy_ui`, no
   `bevy_time` are **not** in the dependency graph. A windowed desktop backend
   is not part of 0004/0005; the cursor position is forwarded by the host (see
   "Input adapter" below).
-- `just deps` checks the normal dependency trees of `ebevy_bevy` and the
+- `just deps` checks the normal dependency trees of `ebevy_integration` and the
   shared crates: the shared crates must not contain any Bevy crate, and the
   adapter must not contain `bevy_ui`, `bevy_ui_render`, `bevy_render`,
   `bevy_winit`, `wgpu`, `naga` or the other desktop-only Bevy stacks.
 - Upgrade policy: a Bevy bump is its own change. Run the core contract tests
-  first, then this adapter's tests (`cargo test -p ebevy_bevy`), then
+  first, then this adapter's tests (`cargo test -p ebevy_integration`), then
   `just check`; do not let `Cargo.lock` drift in unrelated changes. The
   adapter uses only `bevy_app` (App/Plugin/schedules/SystemSet), `bevy_ecs`
   (resources, queries, change detection, observers, messages) and `bevy_input`
@@ -41,7 +41,7 @@ resource. The crate is a thin bridge — no second ECS, no `bevy_ui`, no
 
 ```rust,ignore
 use bevy_app::App;
-use ebevy_bevy::{AppUiExt, EmbeddedUiPlugin};
+use ebevy_integration::{AppUiExt, EmbeddedUiPlugin};
 use ebevy_core::LayoutStyle;
 
 #[derive(bevy_ecs::prelude::Resource, Default)]
@@ -195,7 +195,7 @@ use bevy_input::keyboard::{KeyCode, KeyboardInput};
 use bevy_input::mouse::{MouseButton, MouseButtonInput};
 use bevy_input::ButtonState;
 use bevy_ecs::entity::Entity;
-use ebevy_bevy::{AppUiExt, LogicalPoint};
+use ebevy_integration::{AppUiExt, LogicalPoint};
 
 // A windowed host forwards the logical cursor position (bevy_input has no
 // absolute cursor event and this adapter does not depend on bevy_window).
@@ -474,7 +474,7 @@ and depends only on `ebevy_core` / `ebevy_render` /
 | --- | --- | --- |
 | desktop / headless snapshot | `FrameBuffer` RGB888 + `SnapshotSurface`, PPM output | `cargo run -p ebevy_dashboard` |
 | MCU simulator | 240×240 `Rgb565` target (one window per damage region) | `cargo run -p ebevy_mcu_sim` |
-| Bevy headless app | `EmbeddedUiPlugin` + resources, tests | `cargo test -p ebevy_bevy` |
+| Bevy headless app | `EmbeddedUiPlugin` + resources, tests | `cargo test -p ebevy_integration` |
 
 `cargo test -p ebevy_dashboard` runs `tests/host_parity.rs`: the same shared view at
 the same viewport/scale in the desktop and MCU hosts must produce identical
@@ -530,16 +530,16 @@ same `settings_view` through headless Bevy with `bevy_input` messages and
 ## Verification
 
 ```bash
-cargo test -p ebevy_bevy
-cargo test -p ebevy_bevy --test input
+cargo test -p ebevy_integration
+cargo test -p ebevy_integration --test input
 cargo test -p ebevy_interactive
 cargo test -p ebevy_dashboard --test host_parity
 just check          # fmt-check + clippy + workspace tests + no_std target checks + deps
 just deps           # dependency boundary guard
-cargo tree -p ebevy_bevy -e normal --depth 1
+cargo tree -p ebevy_integration -e normal --depth 1
 ```
 
-`cargo test -p ebevy_bevy` runs 51 integration tests: actions 9, bindings
+`cargo test -p ebevy_integration` runs 51 integration tests: actions 9, bindings
 12, handles 7, pipeline 14, shared-view 1 and input 8. See `docs/STATUS.md`,
 `docs/plans/0004-bevy-integration.md` and `docs/plans/0005-input-focus.md` for
 the exact verified checklists and anything left unchecked.

@@ -16,7 +16,7 @@ updated: "2026-12-18"
 
 ## 目标
 
-在 0003 的增量 Runtime 上增加 `ebevy_bevy`：
+在 0003 的增量 Runtime 上增加 `ebevy_integration`：
 
 - 把 `Ui`、目标缓冲和 Surface 接进 Bevy `App` / `World`；
 - 用命名 SystemSet 固定「用户状态更新 → 绑定 → 布局 → 绘制 → present」的顺序；
@@ -34,11 +34,11 @@ updated: "2026-12-18"
 
 ### A. crate 与依赖边界
 
-- [x] 创建 `crates/ebevy_bevy`，Cargo.toml 固定 Bevy 0.20.1，只引入本阶段必需的
+- [x] 创建 `crates/ebevy_integration`，Cargo.toml 固定 Bevy 0.20.1，只引入本阶段必需的
       `bevy_app` / `bevy_ecs`（`default-features = false`）；不默认引入
       `bevy_ui` / `bevy_render` / `bevy_winit` / `wgpu`。`bevy_input` / `bevy_time` 本阶段
       不需要，未加入。
-- [x] 依赖图中，`ebevy_bevy` 是唯一依赖 Bevy 的 crate；`ebevy_core` /
+- [x] 依赖图中，`ebevy_integration` 是唯一依赖 Bevy 的 crate；`ebevy_core` /
       `ebevy_render` / `ebevy_widgets` 未新增 Bevy 依赖；`ebevy_shared_view` 与两个
       plain host 也不依赖 Bevy。
 - [x] 在 README/STATUS 记录 Bevy 版本、features 与升级策略；增加依赖边界检查
@@ -121,7 +121,7 @@ updated: "2026-12-18"
 
 ## 退出条件
 
-- [x] `ebevy_bevy` 能以最小 Bevy features 构建；依赖检查证明共享 crate 无 Bevy
+- [x] `ebevy_integration` 能以最小 Bevy features 构建；依赖检查证明共享 crate 无 Bevy
       （`just deps`：shared/hosts 无 Bevy；adapter 树无 `bevy_ui` / `bevy_render` /
       `bevy_winit` / `wgpu` / `naga`）。
 - [x] `App::update()` 驱动的 headless 测试能完成 UI 构建 → 布局 → 绘制 → Surface flush → ack
@@ -148,7 +148,7 @@ updated: "2026-12-18"
 
 ```bash
 cargo test --workspace
-cargo tree -p ebevy_bevy -e normal --depth 1
+cargo tree -p ebevy_integration -e normal --depth 1
 just check          # fmt-check + clippy + workspace tests + no_std target checks + deps
 just deps           # 依赖边界守卫（cargo tree）
 just demo           # desktop 320x240 headless snapshot -> target/ebevy/dashboard/*.ppm
@@ -165,7 +165,7 @@ cargo test -p ebevy_dashboard --test host_parity
 - 不做内存预算测量、ESP32-S3 实板、DMA。
 - 不为了 Bevy 方便把 UI 树改成 ECS Component，也不 fork mirui。
 - **Bevy 层只做 host**（std crate）；把 Bevy/`bevy_app` 放上裸机是 0006+ 的独立事项。
-  `ebevy_bevy` 不在 riscv32 上编译；`ebevy_core`/`render`/`widgets`/`ebevy_shared_view`
+  `ebevy_integration` 不在 riscv32 上编译；`ebevy_core`/`render`/`widgets`/`ebevy_shared_view`
   的 riscv32 检查是 compile check，不是运行结果。
 
 ## 实现中落定的设计点
@@ -206,22 +206,22 @@ cargo test -p ebevy_dashboard --test host_parity
 
 ## 实现证据（2026-12-18）
 
-- `crates/ebevy_bevy`：plugin/schedule/资源（`plugin.rs`）、非 Send Surface
+- `crates/ebevy_integration`：plugin/schedule/资源（`plugin.rs`）、非 Send Surface
   （`surface.rs`）、binding 适配（`binding.rs`）、句柄（`handle.rs`）、action 路径
   （`action.rs`）、`AppUiExt`（`ext.rs`）、状态/错误（`status.rs`）、README。
 - 测试（`cargo test --workspace` 全部通过）：
-  - `crates/ebevy_bevy/tests/pipeline.rs`（14）：headless build→layout→paint→present→ack、
+  - `crates/ebevy_integration/tests/pipeline.rs`（14）：headless build→layout→paint→present→ack、
     空闲帧、fill-only、同值、文本 paint-only/measure relayout、只求值变化源、缺 surface/
     mismatch deferred 路径、begin/flush/end 失败重试、needs_redraw+Transient、Send surface
     构造器、build 回滚、类型化错误、layout failure 不绘制/不提交、SystemSet 顺序。
-  - `crates/ebevy_bevy/tests/bindings.rs`（12）：资源/组件绑定、值相等门控、源移除（含同帧重插保留绑定）、首帧后动态注册绑定、
+  - `crates/ebevy_integration/tests/bindings.rs`（12）：资源/组件绑定、值相等门控、源移除（含同帧重插保留绑定）、首帧后动态注册绑定、
     节点删除后的 stale binding、注册错误（wrong widget/缺源/容量）、unbind、有界错误日志。
-  - `crates/ebevy_bevy/tests/handles.rs`（7）：spawn link、despawn/移除组件无 UI 副作用、
+  - `crates/ebevy_integration/tests/handles.rs`（7）：spawn link、despawn/移除组件无 UI 副作用、
     节点删除清理 stale link（不 despawn、无额外 damage）、stale id 类型化错误、动作 purge。
-  - `crates/ebevy_bevy/tests/actions.rs`（9）：observer event + buffered message、tag、
+  - `crates/ebevy_integration/tests/actions.rs`（9）：observer event + buffered message、tag、
     FIFO/重复、observer 改 state 同帧进 Bind、observer 再 enqueue 下一帧、队列上限、stale
     action、set_action/clear_action。
-  - `crates/ebevy_bevy/tests/ebevy_shared_view.rs`（1）：共享 view 在 headless Bevy 中
+  - `crates/ebevy_integration/tests/ebevy_shared_view.rs`（1）：共享 view 在 headless Bevy 中
     action → observer → Resource → 局部重绘。
   - `crates/ebevy_widgets/tests/{builder,actions,split_present}.rs`：builder 结构/
     回滚/错误、action 队列/标签生命周期、`begin_paint`+`present_painted` 语义。
@@ -231,6 +231,6 @@ cargo test -p ebevy_dashboard --test host_parity
 - `just check`：fmt-check、clippy（`-D warnings`）、workspace tests、riscv32 no_std 检查
   （core 无默认/默认 feature、render、widgets、ebevy_shared_view）、`just deps` 全部通过。
 - `just demo` / `just mcu-demo` 产出 PPM / RGB565 快照（见 README）。
-- 依赖边界：`cargo tree -p ebevy_bevy -e normal --depth 1` 仅
+- 依赖边界：`cargo tree -p ebevy_integration -e normal --depth 1` 仅
   `bevy_app`、`bevy_ecs` + 共享 crate；完整树无 `bevy_ui`/`bevy_render`/`bevy_winit`/
   `wgpu`/`naga`/`bevy_text`/`bevy_sprite`/`bevy_asset`/`bevy_window`（`just deps`）。

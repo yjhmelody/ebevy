@@ -436,12 +436,12 @@ crates/
   ebevy_core/      # no_std + alloc：UiTree、layout(taffy feature)、binding、invalidation、damage、input/focus、runtime
   ebevy_render/    # no_std：DrawCommand、clip、Renderer、Surface 契约；软件光栅化与 framebuffer 先作为模块
   ebevy_widgets/   # no_std + alloc：Text/Button/Container/Slider、builder、基础主题
-  ebevy_bevy/      # std 默认；Bevy Plugin / Schedule / ECS 桥 / 输入适配 /（可选）桌面显示适配
+  ebevy_integration/      # std 默认；Bevy Plugin / Schedule / ECS 桥 / 输入适配 /（可选）桌面显示适配
 examples/
   ebevy_dashboard/       # 共享 view 代码 + desktop / mcu-sim 两个宿主
 ```
 
-何时再拆：当出现真正的第二实现（比如另一个软件后端、DMA 专用 framebuffer、GPU 后端）时，再把 `ebevy_software`、`ebevy_framebuffer`、`ebevy_layout_taffy` 拆出；**如果拆出的 crate 只被一个实现使用，就先保持模块**。Core 不依赖 Bevy，是硬的依赖方向；`ebevy_bevy` 只是可选的上层适配。特征建议：`ebevy_core` 的 `std` 仅用于 host 测试/错误信息；layout 适配器 feature 化；widget 默认关闭重功能。
+何时再拆：当出现真正的第二实现（比如另一个软件后端、DMA 专用 framebuffer、GPU 后端）时，再把 `ebevy_software`、`ebevy_framebuffer`、`ebevy_layout_taffy` 拆出；**如果拆出的 crate 只被一个实现使用，就先保持模块**。Core 不依赖 Bevy，是硬的依赖方向；`ebevy_integration` 只是可选的上层适配。特征建议：`ebevy_core` 的 `std` 仅用于 host 测试/错误信息；layout 适配器 feature 化；widget 默认关闭重功能。
 
 ### 5.6 对外 API 的初步方向
 
@@ -495,7 +495,7 @@ examples/
 | 引擎层/应用层职责不清 | 业务状态与 UI 派生状态重复、同步 | 用 §5.3 的所有权表；任何新状态先问「谁拥有、谁失效、谁释放」 |
 | 文本被低估 | 中文、整形、字形缓存、IME 是长期工程 | 单独 Text 契约与迭代；v0 只做 ASCII 位图；不在早期承诺完整文本 |
 | DMA/双缓冲 bug | 提前复用 in-flight 缓冲会导致撕裂/错像素 | v0 同步 flush；异步留 `TransferId`/完成事件设计；先写状态机测试 |
-| Bevy API 变化 | 0.20 → 后续版本经常破坏兼容 | 依赖集中在 `ebevy_bevy`，core 零 Bevy；锁定版本、升级单独做 |
+| Bevy API 变化 | 0.20 → 后续版本经常破坏兼容 | 依赖集中在 `ebevy_integration`，core 零 Bevy；锁定版本、升级单独做 |
 | 过度抽象 | trait 为想象中的第二实现服务 | 先 concrete Taffy + software renderer；出现第二个实现再抽 trait/拆 crate |
 | 只用 host 数字外推 | 桌面 60fps ≠ MCU 预算 | 声明 host 与 target 的差异；真实硬件验证单独 gate；未测就标未测 |
 
@@ -531,7 +531,7 @@ examples/
 
 ### 0004 — Bevy 接入与声明式 API
 
-- `ebevy_bevy`：Plugin、资源、`SystemSet` 次序（input → bindings → layout → paint → present）、headless `bevy_app` 测试；Bevy Resource `Changed<T>` → binding 的最小适配。
+- `ebevy_integration`：Plugin、资源、`SystemSet` 次序（input → bindings → layout → paint → present）、headless `bevy_app` 测试；Bevy Resource `Changed<T>` → binding 的最小适配。
 - 声明式 builder + 共享 view 定义；两个宿主（desktop preview、mcu-sim）读取同一份 view；不引入 `bevy_ui` 依赖进内部渲染。
 - **退出条件**：同一个 view 定义在两种 surface 上生成相同的布局与初始像素/或按相同规则产生 flush 计划；Bevy 示例能用 `App::update` 驱动；有 headless Bevy 测试；core 不依赖 bevy。
 

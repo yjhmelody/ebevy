@@ -64,6 +64,6 @@ host state, plus the cumulative flush regions and final quantized pixels.
 
 `InteractiveSession::send` is the external-drive API a non-Bevy host uses
 (`Ui::dispatch_event`); the Bevy adapter's `UiSet::Input` does the same thing
-through `bevy_input` messages (see `crates/ebevy_bevy/tests/input.rs`).
+through `bevy_input` messages (see `crates/ebevy_integration/tests/input.rs`).
 The host is a demo: no window, no GPU upload, no real input hardware and no
 CJK/IME/gesture recognition.

@@ -73,14 +73,14 @@ damage/Surface 路径。
       Tab 顺序、焦点删除 fallback、事件坐标/逻辑 scaling、队列满错误；另含方向导航、
       Enter/Space、焦点环纯 Paint、Slider 拖动/键盘/边界/禁用/ValueChanged/局部 damage、
       Bevy 输入适配、布局失败重试、action 队列满。
-- [x] 可交互的 headless Bevy 测试（`crates/ebevy_bevy/tests/input.rs`，9 个）与
+- [x] 可交互的 headless Bevy 测试（`crates/ebevy_integration/tests/input.rs`，9 个）与
       可运行 headless 示例（`examples/ebevy_interactive`，21 步脚本 + 快照 + stats）。
 - [x] README/STATUS/architecture 更新；输入/焦点模块分配、容量与未验证项写清楚。
 
 ## 退出条件
 
 - [x] 在无窗口 App 中注入 pointer/key 事件后，命中节点收到正确 action；未命中节点不触发。
-      （`ebevy_bevy/tests/input.rs`：鼠标/键盘/触摸 → `Click`/`ValueChanged`；
+      （`ebevy_integration/tests/input.rs`：鼠标/键盘/触摸 → `Click`/`ValueChanged`；
       `ebevy_widgets/tests/input.rs`：命中/未命中/控件外/视口外。）
 - [x] `ensure_layout` 在命中前生效；布局失败不派发空间事件（有测试）。
       （`hit_test_ensures_layout_before_using_geometry`、
@@ -99,7 +99,7 @@ damage/Surface 路径。
       的 21 步日志与 `tests/demo.rs` 的逐像素 damage 覆盖断言。）
 - [x] 事件队列、action 队列、绑定表等容量有上限与错误；没有隐式无限增长。
       （`UiLimits { max_nodes, max_bindings, max_events }`；`ACTION_QUEUE_CAPACITY` 已移除。）
-- [x] Core 仍 `no_std + alloc`，不依赖 Bevy；Bevy 适配只在 `ebevy_bevy`。
+- [x] Core 仍 `no_std + alloc`，不依赖 Bevy；Bevy 适配只在 `ebevy_integration`。
       （`just no-std` 对 core/render/widgets/ebevy_shared_view 的 riscv32 编译检查通过；
       `just deps` 证明共享 crate/host 无 Bevy。）
 - [x] `just check`/STATUS/计划状态更新为 complete；未实现/未测试的项不冒称（见下）。
@@ -111,7 +111,7 @@ cargo test --workspace
 cargo test -p ebevy_widgets --test input
 cargo test -p ebevy_widgets --test focus
 cargo test -p ebevy_widgets --test slider
-cargo test -p ebevy_bevy --test input
+cargo test -p ebevy_integration --test input
 cargo test -p ebevy_interactive
 cargo run -p ebevy_interactive        # 或 just interactive-demo
 just check
@@ -228,7 +228,7 @@ workspace 测试、`no-std`（riscv32imac-unknown-none-elf 对共享 crate 与 e
   `slider_styled`、`slider_value`、`set_slider_value`、`set_disabled`、`is_disabled`、
   `set_visible`（隐藏时清交互状态）、`focus_*`、`hit_test`、`ensure_layout`、事件 API。
 
-### E. Bevy 适配（仅 `ebevy_bevy`，host-only std）
+### E. Bevy 适配（仅 `ebevy_integration`，host-only std）
 
 - 新依赖：`bevy_input = "=0.20.1"`，`default-features = false`，features `keyboard`、
   `mouse`、`touch`；`bevy_math` 仅 dev-dependency（测试构造 `Vec2`）。仍未引入
@@ -284,7 +284,7 @@ workspace 测试、`no-std`（riscv32imac-unknown-none-elf 对共享 crate 与 e
 | `ebevy_widgets/tests/input.rs` | 14 | 命中/未命中/视口外、capture 配对与移出取消、多 pointer 隔离、touch 别名、leave/cancel、hover 纯 Paint + 空闲、disabled、删除/隐藏 fallback、溢出子控件(与 paint 一致)、ensure_layout 先于 hit（含 pending layout）、布局失败保留事件并重试、队列上限/合并/顺序、scale 2 逻辑坐标与物理 damage、Bevy 侧对应项另见下 |
 | `ebevy_widgets/tests/focus.rs` | 5 | tab/Shift+Tab 回绕与跳过 disabled/hidden（事件与 API）、方向导航（gap 评分/禁用/边界/ensure layout）、Enter/Space/重复/Escape、删除/隐藏/禁用 fallback 与错误、焦点环纯 Paint 且只 damage 旧新节点、焦点与 hit 共用缓存几何 |
 | `ebevy_widgets/tests/slider.rs` | 8 | 拖动（点击定位/拖出 clamp/step snap/只发一次 ValueChanged/只 damage 自己）、键盘步进与边界/repeat、程序化写入 clamp/snap 无 action、禁用（不可聚焦/capture 取消/外观）、方向导航与 Slider 消费 Left/Right、Button hover/pressed/disabled/focus 视觉纯 Paint、builder 与非法 spec 不建节点 |
-| `ebevy_bevy/tests/input.rs` | 8 | 鼠标点击在 Input→Actions 同帧生效并更新绑定状态（局部 damage）、键盘 Tab/Arrow/Enter/Space 全流程、鼠标 hover/press/drag/release 与 capture、touch 别名与 pointer id、InputPlugin Shift+Tab、布局失败保留事件/重建后补发并报告 Input 阶段布局、事件/action 队列满写入 UiStatus、无光标位置时 mouse 报错忽略 |
+| `ebevy_integration/tests/input.rs` | 8 | 鼠标点击在 Input→Actions 同帧生效并更新绑定状态（局部 damage）、键盘 Tab/Arrow/Enter/Space 全流程、鼠标 hover/press/drag/release 与 capture、touch 别名与 pointer id、InputPlugin Shift+Tab、布局失败保留事件/重建后补发并报告 Input 阶段布局、事件/action 队列满写入 UiStatus、无光标位置时 mouse 报错忽略 |
 | `examples/ebevy_interactive/tests/demo.rs` | 2 | 21 步完整日志断言、逐像素变化 ⊆ 该步 damage、停用/空闲零变化、确定性两次运行逐字节一致、焦点环/knob/标签像素语义 |
 | `examples/ebevy_interactive/tests/parity.rs` | 1 | 240×240 RGB888 vs RGB565 的 21 步 actions/damage/flush 数/layout/输入/宿主状态、bounds、累计 flush 区域、最终量化像素 |
 | `examples/ebevy_shared_view/tests/settings.rs` | 3 | settings view 在 240/320 适配、控件/action/初始值/focus order、重复 root 报错 |

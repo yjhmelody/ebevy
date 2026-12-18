@@ -1,5 +1,5 @@
 [package]
-name = "ebevy_bevy"
+name = "ebevy_integration"
 description = "Bevy 0.20 plugin, schedule bridge, bindings and declarative builder for the ebevy embedded UI runtime."
 version.workspace = true
 edition.workspace = true

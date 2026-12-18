@@ -9,11 +9,11 @@ mod support;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use ebevy_bevy::{
+use ebevy_core::TreeError;
+use ebevy_integration::{
     AppUiExt, EmbeddedUiPlugin, LogicalSize, PhysicalRect, PixelFormat, UiBridgeError, UiErrorKind,
     UiHandle, UiNodeRef, UiRuntime, UiStatus,
 };
-use ebevy_core::TreeError;
 use support::*;
 
 #[derive(Component)]
@@ -172,7 +172,7 @@ fn removing_a_node_prunes_stale_links_without_despawning_or_hidden_damage() {
     let mut ui = app.world_mut().resource_mut::<UiRuntime>();
     assert!(matches!(
         ui.set_text(view.label, "x"),
-        Err(ebevy_bevy::UiError::Tree(TreeError::UnknownNode(id))) if id == view.label
+        Err(ebevy_integration::UiError::Tree(TreeError::UnknownNode(id))) if id == view.label
     ));
     assert!(!ui.tree().is_alive(view.card));
 
@@ -206,13 +206,13 @@ fn spawn_ui_node_rejects_a_stale_id_and_creates_nothing() {
 #[test]
 fn an_enqueued_action_for_a_removed_node_is_purged_by_remove_subtree() {
     let (mut app, _handle, view) = app_with_view();
-    app.enqueue_ui_action(ebevy_bevy::UiAction::Click(view.button))
+    app.enqueue_ui_action(ebevy_integration::UiAction::Click(view.button))
         .unwrap();
     assert_eq!(
         app.world().resource::<UiRuntime>().pending_action_count(),
         1
     );
-    app.enqueue_ui_action(ebevy_bevy::UiAction::Click(view.card))
+    app.enqueue_ui_action(ebevy_integration::UiAction::Click(view.card))
         .unwrap();
     assert_eq!(
         app.world().resource::<UiRuntime>().pending_action_count(),
@@ -235,7 +235,7 @@ fn an_enqueued_action_for_a_removed_node_is_purged_by_remove_subtree() {
             .resource::<UiRuntime>()
             .pending_actions()
             .collect::<Vec<_>>(),
-        vec![ebevy_bevy::UiAction::Click(view.card)]
+        vec![ebevy_integration::UiAction::Click(view.card)]
     );
     assert!(
         app.world()

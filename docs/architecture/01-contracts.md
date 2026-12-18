@@ -101,7 +101,7 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
 `BindingId`，`update_text`/`update_fill(binding, revision, value)` 先按 revision 门控，再按值
 相等门控，变化时走同一套 `set_text`/`set_fill` 路径；绑定不复制第二份属性存储。
 
-0004 已把绑定接到 Bevy（`ebevy_bevy`）：应用用 `AppUiExt::bind_text_resource` /
+0004 已把绑定接到 Bevy（`ebevy_integration`）：应用用 `AppUiExt::bind_text_resource` /
 `bind_fill_resource` / `bind_text_component` / `bind_fill_component` 声明「这段文字/填充跟随
 某个 Resource/Component」，adapter 按 source 类型注册泛型系统，用 `Res::is_changed()` 或
 `Changed<T>` 门控，只对变化源求值。ECS 的变化检测只是输入信号，值相等与布局/绘制失效仍由
@@ -114,13 +114,13 @@ Runtime 的 0003 绑定判定；声明式 builder（`UiBuilder`）返回 `NodeId
   值相等门控、`BindingUpdate::{SameRevision, Unchanged, Applied}`、`remove_binding` 代际失效，
   以及容量上限 `UiLimits.max_bindings`（默认 64）。`remove_subtree` 会释放指向被删节点的绑定，
   `reparent` 保留绑定。测试见 [bindings.rs](../../crates/ebevy_widgets/tests/bindings.rs)。
-- 已实现（0004，`ebevy_bevy::binding`）：`Changed<Resource>`（`Option<Res<T>>` +
+- 已实现（0004，`ebevy_integration::binding`）：`Changed<Resource>`（`Option<Res<T>>` +
   `Res::is_changed()`）与 `Changed<Component>`（`Changed<T>` + `RemovedComponents<T>`）
   适配。每种有绑定的 source 类型注册一个泛型系统，只处理该类型（component 再按 entity）的
   绑定；不每帧扫描全部绑定。注册时应用当前值一次，之后 source 移除 → `SourceRemoved`、
   目标节点被删 → `StaleBinding`、容量满 → `BindingError::Capacity`，均在 `UiStatus` 中
   类型化记录/返回，不 panic。测试见
-  [bevy binding tests](../../crates/ebevy_bevy/tests/bindings.rs)。
+  [bevy binding tests](../../crates/ebevy_integration/tests/bindings.rs)。
 - 当前只绑定 text 与 fill；visibility/尺寸等属性未纳入，浮点 NaN 规则只对 fill（`Color`）与
   `&str` 相等有效，没有通用对象 revision 掩码。
 - 没有 Computed/派生缓存和异步资源等待；这些不属于 v0 承诺。
@@ -456,7 +456,7 @@ Bevy、窗口库或墙钟；Bevy 只是事件来源之一（`UiSet::Input`），
   一致，例如 capture 已释放）、action 不入队、返回 `Action(QueueFull)`，剩余事件留在
   队列。处理不重入、不产生新事件；输入导致的失效只标 Paint，同一帧的 `sync` 收进
   damage；空闲下一帧零工作。
-- **Bevy 适配**（仅 `ebevy_bevy`）：`UiSet::Input` 的 `bevy_input_to_ui` 在
+- **Bevy 适配**（仅 `ebevy_integration`）：`UiSet::Input` 的 `bevy_input_to_ui` 在
   `bevy_input::InputSystems` 之后、`UiSet::Actions` 之前消费 `KeyboardInput`（物理
   `KeyCode` 映射；modifier 取自 `Option<Res<ButtonInput<KeyCode>>>`）、`TouchInput` 与
   左键 `MouseButtonInput`，入队并调用 `process_events`。`bevy_input` 没有绝对光标位置，
@@ -554,12 +554,12 @@ API：`Ui::hit_test(&mut self, point) -> Result<Option<NodeId>, UiError>`（先
 - [ui.rs](../../crates/ebevy_widgets/src/ui.rs)：队列、`process_events`、hit-test、
   capture/hover/pressed、focus 状态与 fallback、键盘处理、Slider 交互与 paint、Button/
   Slider 视觉状态。
-- [input.rs (Bevy)](../../crates/ebevy_bevy/src/input.rs)：`UiPointerState`、
+- [input.rs (Bevy)](../../crates/ebevy_integration/src/input.rs)：`UiPointerState`、
   `bevy_input_to_ui`（`UiSet::Input`）。
 - [widget.rs](../../crates/ebevy_widgets/src/widget.rs)：`SliderSpec`/`SliderError`/
   `SliderWidget`、`disabled`、`is_focusable`/`is_interactive`/`is_disabled`。
 - 测试：`ebevy_widgets/tests/{input,focus,slider}.rs`（14+5+8）、
-  `ebevy_bevy/tests/input.rs`（8）、`examples/ebevy_interactive/tests/{demo,parity}.rs`
+  `ebevy_integration/tests/input.rs`（8）、`examples/ebevy_interactive/tests/{demo,parity}.rs`
   （2+1）、`examples/ebevy_shared_view/tests/settings.rs`（3）。覆盖：命中/未命中/视口外、
   capture 配对与移出取消、多 pointer 隔离、touch 别名、leave/cancel、disabled、删除/隐藏/
   fallback、溢出子控件与 paint 一致、ensure_layout 先于 hit 与布局失败保留事件、队列上限/

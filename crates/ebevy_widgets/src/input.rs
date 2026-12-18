@@ -2,7 +2,7 @@
 //! keyboard navigation vocabulary for the v0 runtime.
 //!
 //! The runtime never polls a window, reads a clock or blocks. A host (the
-//! Bevy adapter in `ebevy_bevy`, an MCU application, a test) normalizes
+//! Bevy adapter in `ebevy_integration`, an MCU application, a test) normalizes
 //! platform input into [`UiEvent`] values in **logical** pixels, enqueues them
 //! with [`crate::Ui::enqueue_event`] and lets [`crate::Ui::process_events`]
 //! dispatch them. Pointer events carry a [`LogicalPoint`]; the host is

@@ -4,7 +4,7 @@ members = [
     "crates/ebevy_core",
     "crates/ebevy_render",
     "crates/ebevy_widgets",
-    "crates/ebevy_bevy",
+    "crates/ebevy_integration",
     "examples/ebevy_shared_view",
     "examples/ebevy_dashboard",
     "examples/ebevy_mcu_sim",
