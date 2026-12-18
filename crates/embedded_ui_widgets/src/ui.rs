@@ -14,17 +14,24 @@ use embedded_ui_render::{
     bitmap_text_size, rasterize,
 };
 
+use crate::binding::{
+    BindingError, BindingId, BindingProperty, BindingStep, BindingTable, BindingUpdate,
+};
 use crate::theme::Theme;
 use crate::widget::{Border, Widget};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UiLimits {
     pub max_nodes: usize,
+    pub max_bindings: usize,
 }
 
 impl Default for UiLimits {
     fn default() -> Self {
-        Self { max_nodes: 256 }
+        Self {
+            max_nodes: 256,
+            max_bindings: 64,
+        }
     }
 }
 
@@ -33,6 +40,7 @@ pub enum UiError {
     Tree(TreeError),
     Layout(LayoutError),
     Surface(SurfaceError),
+    Binding(BindingError),
     RootAlreadySet,
     WrongWidget {
         node: NodeId,
@@ -46,6 +54,7 @@ impl fmt::Display for UiError {
             Self::Tree(error) => write!(f, "{error}"),
             Self::Layout(error) => write!(f, "{error}"),
             Self::Surface(error) => write!(f, "{error}"),
+            Self::Binding(error) => write!(f, "{error}"),
             Self::RootAlreadySet => f.write_str("a root already exists"),
             Self::WrongWidget { node, expected } => {
                 write!(f, "UI node {} is not a {expected}", node.index())
@@ -74,6 +83,12 @@ impl From<SurfaceError> for UiError {
     }
 }
 
+impl From<BindingError> for UiError {
+    fn from(value: BindingError) -> Self {
+        Self::Binding(value)
+    }
+}
+
 /// Outcome of one render attempt. `damage` is the exact plan that was painted
 /// (or attempted); it is useful for tests and diagnostics.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -93,6 +108,7 @@ pub struct Ui {
     theme: Theme,
     damage: DirtyRegions<8>,
     layout_runs: u64,
+    bindings: BindingTable,
 }
 
 impl Ui {
@@ -125,6 +141,7 @@ impl Ui {
             theme: Theme::default(),
             damage: DirtyRegions::new(),
             layout_runs: 0,
+            bindings: BindingTable::new(limits.max_bindings),
         }
     }
 
@@ -346,6 +363,123 @@ impl Ui {
             self.tree.mark_paint_dirty(id)?;
         }
         Ok(())
+    }
+
+    /// Register a revisioned binding for a Text node's content or a Button's
+    /// label. Registration itself does not change the widget or its damage.
+    ///
+    /// The binding table is bounded by [`UiLimits::max_bindings`]. A binding
+    /// does not keep a copy of the application model; the caller supplies the
+    /// revision and the current value to [`Self::update_text`].
+    pub fn bind_text(&mut self, node: NodeId) -> Result<BindingId, UiError> {
+        match self.widget(node)? {
+            Widget::Text(_) | Widget::Button(_) => {}
+            Widget::Container(_) => {
+                return Err(UiError::WrongWidget {
+                    node,
+                    expected: "text or button",
+                });
+            }
+        }
+        Ok(self.bindings.bind(node, BindingProperty::Text)?)
+    }
+
+    /// Register a revisioned binding for a Container's fill or a Button's
+    /// fill. Registration does not mark the widget dirty.
+    pub fn bind_fill(&mut self, node: NodeId) -> Result<BindingId, UiError> {
+        match self.widget(node)? {
+            Widget::Container(_) | Widget::Button(_) => {}
+            Widget::Text(_) => {
+                return Err(UiError::WrongWidget {
+                    node,
+                    expected: "container or button",
+                });
+            }
+        }
+        Ok(self.bindings.bind(node, BindingProperty::Fill)?)
+    }
+
+    /// Offer a new application-state sample to a text binding.
+    ///
+    /// The revision is an opaque change stamp for the source value. If it is
+    /// the same as the last one offered to this binding, the value is not read
+    /// and nothing is invalidated. A new revision with an equal string also
+    /// produces no invalidation but records the revision. A different string
+    /// runs [`Self::set_text`] and therefore follows the normal paint and
+    /// optional layout invalidation rules.
+    pub fn update_text(
+        &mut self,
+        binding: BindingId,
+        revision: u64,
+        text: &str,
+    ) -> Result<BindingUpdate, UiError> {
+        let node = match self.bindings.begin_text(binding, revision)? {
+            BindingStep::SameRevision => return Ok(BindingUpdate::SameRevision),
+            BindingStep::CheckValue(node) => node,
+        };
+        if self.text_equals(node, text)? {
+            return Ok(BindingUpdate::Unchanged);
+        }
+        self.set_text(node, text)?;
+        Ok(BindingUpdate::Applied)
+    }
+
+    /// Offer a new application-state sample to a fill binding.
+    ///
+    /// The revision gating and outcomes mirror [`Self::update_text`]. A
+    /// changed fill calls [`Self::set_fill`], which is paint-only.
+    pub fn update_fill(
+        &mut self,
+        binding: BindingId,
+        revision: u64,
+        fill: Color,
+    ) -> Result<BindingUpdate, UiError> {
+        let node = match self.bindings.begin_fill(binding, revision)? {
+            BindingStep::SameRevision => return Ok(BindingUpdate::SameRevision),
+            BindingStep::CheckValue(node) => node,
+        };
+        if self.fill_equals(node, fill)? {
+            return Ok(BindingUpdate::Unchanged);
+        }
+        self.set_fill(node, fill)?;
+        Ok(BindingUpdate::Applied)
+    }
+
+    /// Release a binding. Its [`BindingId`] becomes invalid (a later id may
+    /// reuse the slot with a different generation).
+    pub fn remove_binding(&mut self, binding: BindingId) -> Result<(), UiError> {
+        Ok(self.bindings.remove(binding)?)
+    }
+
+    #[inline]
+    pub fn binding_count(&self) -> usize {
+        self.bindings.len()
+    }
+
+    fn text_equals(&self, node: NodeId, text: &str) -> Result<bool, UiError> {
+        Ok(match self.widget(node)? {
+            Widget::Text(widget) => widget.text == text,
+            Widget::Button(widget) => widget.label == text,
+            Widget::Container(_) => {
+                return Err(UiError::WrongWidget {
+                    node,
+                    expected: "text or button",
+                });
+            }
+        })
+    }
+
+    fn fill_equals(&self, node: NodeId, fill: Color) -> Result<bool, UiError> {
+        Ok(match self.widget(node)? {
+            Widget::Container(widget) => widget.fill == Some(fill),
+            Widget::Button(widget) => widget.fill == fill,
+            Widget::Text(_) => {
+                return Err(UiError::WrongWidget {
+                    node,
+                    expected: "container or button",
+                });
+            }
+        })
     }
 
     /// Force the next render to repaint the whole viewport.

@@ -59,6 +59,15 @@ the Surface can be a display sink or a test recorder.
   no images, no layout clipping by parent bounds beyond the damage-region clip,
   no rounded corners, no theming API (the fixed dark `Theme` is a placeholder)
   and no accessibility. Those are deliberately later milestones.
-- Node capacity is explicit (`UiLimits { max_nodes }`, default 256); overflowing
-  it returns `UiError::Tree(TreeError::Capacity(..))`. Dirty regions are fixed at
-  8 (`DirtyRegions<8>`); when full, regions merge rather than disappear.
+- Node capacity is explicit (`UiLimits { max_nodes, max_bindings }`, defaults 256
+  and 64); exceeding it returns a typed capacity error (`UiError::Tree(..)` or
+  `UiError::Binding(..)`). Dirty regions are fixed at 8 (`DirtyRegions<8>`); when
+  full, regions merge rather than disappear.
+- Minimal revisioned bindings: `bind_text(node)` / `bind_fill(node)` return a
+  `BindingId`; `update_text(binding, revision, &str)` /
+  `update_fill(binding, revision, Color)` compare an opaque source revision and
+  the visual value. The same revision is skipped without reading the value; a
+  new revision with an equal value produces no invalidation; a changed value
+  uses the normal `set_text`/`set_fill` paths (paint-only for fill, paint plus
+  layout only when text measurement changes). This is a bounded table, not a
+  general reactive graph; `remove_binding` bumps the slot generation.

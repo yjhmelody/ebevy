@@ -42,7 +42,7 @@ binding/revision 路径，让应用状态变化可以声明式地进入同一套
 
 ## 待完成的工作包
 
-- [ ] **最小 Binding/Revision 表**
+- [x] **最小 Binding/Revision 表**
   - `BindingId`（或等价物）+ 目标节点/属性 + source revision + `last_seen_revision`；
   - 显式 API 能注册/更新一个绑定（应用状态→一个 UI 属性），值相等门控后不失效；
   - 和当前 `set_text`/`set_fill` 的关系写清：显式 setter 是最小路径，绑定只是 source
@@ -77,7 +77,7 @@ binding/revision 路径，让应用状态变化可以声明式地进入同一套
   - [x] `needs_redraw` 全屏并成功清除；
   - [x] transient surface 有 damage 全屏；无 damage 不 flush；
   - [ ] 脏区上限溢出：不丢区域（core 单元已测合并；需运行时集成用例）。
-- [ ] Binding/revision 的最小路径有测试，且没有引入第二个 ECS 或通用响应式图。
+- [x] Binding/revision 的最小路径有测试，且没有引入第二个 ECS 或通用响应式图。
 - [ ] [STATUS](../STATUS.md) 更新为 `complete`（或把未满足项明确写出——不得把部分写成全部）；
       计划状态表同步。
 - [ ] 文档（PRD/architecture）与 public API 一致；新增公共 API 有 README/示例。

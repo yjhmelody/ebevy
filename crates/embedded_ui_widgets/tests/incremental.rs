@@ -352,7 +352,13 @@ fn content_loss_and_transient_surfaces_promote_to_full_repaint() {
 
 #[test]
 fn node_capacity_is_an_explicit_error() {
-    let mut ui = Ui::with_limits(LogicalSize::new(100.0, 100.0), UiLimits { max_nodes: 2 });
+    let mut ui = Ui::with_limits(
+        LogicalSize::new(100.0, 100.0),
+        UiLimits {
+            max_nodes: 2,
+            ..UiLimits::default()
+        },
+    );
     let root = ui
         .root(
             LayoutStyle::column()
