@@ -40,7 +40,9 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 ### 1.2 不做什么（全项目边界）
 
 - 不做新 ECS，不做新的通用游戏引擎；
-- 不以完整 Bevy 3D 游戏移植为目标；不把 `bevy_ui` / `bevy_render` / `wgpu` 作为嵌入式路径的必需依赖；
+- 不以完整 Bevy 3D 游戏移植为目标；不把 `bevy_ui` / `bevy_ui_render` / `bevy_render` / `wgpu`
+  作为默认跨端 UI 底层或嵌入式路径的必需依赖（桌面-only 的 Bevy 原生模式若将来推出须单独评估，
+  见 [决策 0002](decisions/0002-bevy-ui-boundary.md)）；
 - 不强制所有后端使用同一个 Renderer，但共享同一套 UI 语义；
 - 不替代 LVGL：这不是重写 LVGL 的 C 控件 catalog，而是把 Rust + Bevy 的开发模型带到受限设备上；
 - 不默认支持动态模块 / 字节码 VM、SVG、毛玻璃、3D transform、docking、完整富文本、IME、无障碍；

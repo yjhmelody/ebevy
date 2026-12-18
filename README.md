@@ -36,6 +36,7 @@ Accepted 2026-12-18 (details: [decision record 0001](docs/decisions/0001-v0-dire
 - [Plans](docs/plans/README.md) — dependency-ordered milestones I0–I5, exit conditions and the post-v0 candidates.
 - [vut / mirui research and design report](docs/research/bevy-embedded-ui-research-and-design.md) — the background evidence, trade-offs and source decisions.
 - [Decision record 0001](docs/decisions/0001-v0-direction.md) — the five decisions above, with their consequences.
+- [Decision record 0002](docs/decisions/0002-bevy-ui-boundary.md) — why `bevy_ui` is not the default cross-target backend; what Bevy pieces we reuse instead.
 
 ## Workspace
 

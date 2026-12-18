@@ -13,8 +13,10 @@
    重新计算」。
 3. **Core 不依赖 Bevy**。共享 crate 只认识自己的 `Ui`、`NodeId`、`Surface`、`DrawCommand`；
    `bevy_embedded_ui` 是把它们接进 Bevy 的薄适配层。
-4. **不把 `bevy_ui` / `bevy_render` 作为嵌入式渲染路径**。桌面预览与 MCU 模拟走同一个软件
-   渲染器与同一份 UI 定义；Beauty 的桌面 UI 风格不是 v0 的目标。
+4. **不把 `bevy_ui` / `bevy_ui_render` / `bevy_render` 当成默认 UI 运行时或嵌入式渲染路径**。
+   桌面预览与 MCU 模拟走同一个软件渲染器与同一份 UI 定义；桌面原生 Bevy UI 风格不是 v0 的目标。
+   Bevy 0.20.1 的 UI API 与默认渲染 feature 已拆开，但 `bevy_ui` 仍是 std 栈；完整论证见
+   [决策 0002](../decisions/0002-bevy-ui-boundary.md)。
 5. **友好的 builder 与 ECS 组件 API 并存**，但 builder 不取代 ECS，而是构建 Runtime 的树，
    并允许应用通过句柄或声明式绑定控制它。
 
@@ -31,6 +33,21 @@ VUT 展示了「`Widget::spawn` 直接写入 Bevy 层级」的流畅体验；这
 
 同样，不引入 mirui 式的第二套 ECS：那会要求使用者在两个 World、两套 Entity 和两套事件
 之间转换，偏离 Bevy 生态定位。v0 采用「**Bevy 应用层 + 独立 Runtime 树 + 薄句柄**」。
+
+### 2.1 关于 Bevy 0.20.1 的 UI 拆分（事实校正）
+
+- `bevy_ui` 0.20.1 **不再直接依赖 `bevy_render`**；顶层 `bevy` 有 `ui_api`（`bevy_ui` 等）
+  与 `ui_bevy_render`（再加 `bevy_render` / `bevy_core_pipeline` / `bevy_ui_render`）两组 feature。
+  所以「`bevy_ui` 一定等于 GPU/完整渲染栈」的说法不准确。
+- 但 `bevy_ui` 仍依赖 `bevy_text`、`bevy_sprite`、`bevy_asset`、`bevy_window`、`bevy_input`、
+  `accesskit`、`parley`、`swash`、`taffy(std)` 等，且没有 `no_std` 入口。它不是 MCU core，
+  也没有我们的跨端保留树/damage/局部 flush 语义。
+- `bevy_ui_render` 依赖 `bevy_render`、`bevy_ui`、`bevy_text`，消费 `bevy_ui` 的节点/提取数据；
+  它不是可接受任意 `DrawCommand` 的通用 GPU 后端。
+
+结论：**桌面-only、愿意接受另一种语义的 Bevy 原生模式可以是独立方向；本项目的默认跨端
+路径不采用它。** 我们不重写 ECS/App/窗口，也不重写 Taffy；只拥有必须跨端一致的 UI Runtime
+（详见 [决策 0002](../decisions/0002-bevy-ui-boundary.md)）。
 
 ## 3. 所有权与交互
 
