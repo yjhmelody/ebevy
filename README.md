@@ -64,6 +64,11 @@ The dashboard example writes `target/ebevy/dashboard/dashboard-initial.ppm` and
 produced and whether layout ran. A same-size text change is paint-only; a status
 text with a different measured width triggers layout and damages old/new bounds.
 
+![320x240 headless dashboard rendered by the software rasterizer](docs/assets/dashboard-initial.png)
+
+The example writes PPM; the PNG above is a converted copy of the initial frame
+kept in the repository as a visual reference.
+
 ## Verification
 
 The incremental tests are in
