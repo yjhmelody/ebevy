@@ -31,7 +31,10 @@ Accepted 2026-12-18 (details: [decision record 0001](docs/decisions/0001-v0-dire
 
 ## Start here
 
-- [vut / mirui research and architecture design report](docs/research/bevy-embedded-ui-research-and-design.md) — the source document for product boundary, six contracts, ownership, risks and the iteration plan.
+- [PRD](docs/PRD.md) — product positioning, users, v0 goals, functional/non-functional requirements, acceptance.
+- [Architecture](docs/architecture/README.md) — six contracts, ownership, Bevy boundary, rendering/memory/text rules.
+- [Plans](docs/plans/README.md) — dependency-ordered milestones I0–I5, exit conditions and the post-v0 candidates.
+- [vut / mirui research and design report](docs/research/bevy-embedded-ui-research-and-design.md) — the background evidence, trade-offs and source decisions.
 - [Decision record 0001](docs/decisions/0001-v0-direction.md) — the five decisions above, with their consequences.
 
 ## Workspace

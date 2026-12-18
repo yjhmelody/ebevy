@@ -1,6 +1,7 @@
 # AGENTS.md
 
 Rules for everyone working in this repository. Read `README.md`,
+`docs/PRD.md`, `docs/architecture/README.md`, `docs/plans/README.md`,
 `docs/decisions/0001-v0-direction.md` and the accepted design report before
 changing architecture.
 
