@@ -7,12 +7,12 @@ the installed `riscv32imac-unknown-none-elf` target. No real hardware was used.
 
 | Milestone | State | Evidence / boundary |
 | --- | --- | --- |
-| **I0** — contracts + feasibility | **complete for this slice** | Workspace and decision record exist. `embedded_ui_core` builds `no_std + alloc`, with and without the Taffy feature. Taffy 0.14 layout tests pass. Layout/damage/tree tests pass. `cargo check` for core, render and widgets on `riscv32imac-unknown-none-elf` passes. |
-| **I1** — CPU vertical slice | **complete for the v0 widget subset** | 320x240 headless dashboard writes PPM snapshots (`cargo run -p dashboard`). Container/panel/text/button render through the software rasterizer. A FNV-1a golden hash test pins the initial frame. Layout unit tests cover padding/gap/measurement/hidden nodes. |
-| **I2** — incremental path | **in progress** | Implemented: layout vs paint invalidation, old ∪ new bound damage, bounded `DirtyRegions<8>`, paint-only updates without layout, Surface begin/flush/end/abort acknowledgement, failed-flush/end retry, `needs_redraw` full repaint, transient full repaint, explicit node-capacity error. Tests cover these. **Not yet implemented:** a general binding/revision table (updates are explicit `set_text`/`set_fill`), damage culls on clip areas beyond the viewport, allocation counters, and runtime-level overflow tests (the `DirtyRegions` merge-on-full behaviour is unit-tested in core). |
-| **I3** — Bevy integration + declarative API | **not started** | `bevy_embedded_ui` crate does not exist yet. No Bevy dependency in the shared crates. |
-| **I4** — input / focus / interaction | **not started** | No event queue, hit testing, focus or keyboard navigation. Buttons currently have appearance only. |
-| **I5** — embedding hardening + board | **not started** | No ESP32-S3 simulation, no measured stack/heap budget, no real board check. |
+| **0001** — contracts + feasibility | **complete for this slice** | Workspace and decision record exist. `embedded_ui_core` builds `no_std + alloc`, with and without the Taffy feature. Taffy 0.14 layout tests pass. Layout/damage/tree tests pass. `cargo check` for core, render and widgets on `riscv32imac-unknown-none-elf` passes. |
+| **0002** — CPU vertical slice | **complete for the v0 widget subset** | 320x240 headless dashboard writes PPM snapshots (`cargo run -p dashboard`). Container/panel/text/button render through the software rasterizer. A FNV-1a golden hash test pins the initial frame. Layout unit tests cover padding/gap/measurement/hidden nodes. |
+| **0003** — incremental path | **in progress** | Implemented: layout vs paint invalidation, old ∪ new bound damage, bounded `DirtyRegions<8>`, paint-only updates without layout, Surface begin/flush/end/abort acknowledgement, failed-flush/end retry, `needs_redraw` full repaint, transient full repaint, explicit node-capacity error. Tests cover these. **Not yet implemented:** a general binding/revision table (updates are explicit `set_text`/`set_fill`), damage culls on clip areas beyond the viewport, allocation counters, and runtime-level overflow tests (the `DirtyRegions` merge-on-full behaviour is unit-tested in core). |
+| **0004** — Bevy integration + declarative API | **not started** | `bevy_embedded_ui` crate does not exist yet. No Bevy dependency in the shared crates. |
+| **0005** — input / focus / interaction | **not started** | No event queue, hit testing, focus or keyboard navigation. Buttons currently have appearance only. |
+| **0006** — embedding hardening + board | **not started** | No ESP32-S3 simulation, no measured stack/heap budget, no real board check. |
 
 ## Implemented and tested
 

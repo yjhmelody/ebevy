@@ -15,12 +15,12 @@
                       └───────────────┬──────────────┘
                                       │（在相应前置完成后独立立项）
                                       │
-I0 ──▶ I1 ──▶ I2 ──▶ I3 ──▶ I4 ──▶ I5
+0001 ──▶ 0002 ──▶ 0003 ──▶ 0004 ──▶ 0005 ──▶ 0006
 契约      CPU     增量     Bevy     输入    嵌入式
 可行性    切片    运行时   集成     焦点    加固/首板
 ```
 
-- **I0 → I1 → I2 → I3 → I4 → I5** 是主线；每个阶段只有在其依赖阶段的 **退出条件** 满足后
+- **0001 → 0002 → 0003 → 0004 → 0005 → 0006** 是主线；每个阶段只有在其依赖阶段的 **退出条件** 满足后
   才能开始。文档可以先写，但开始工作前必须重读当前 STATUS 和上阶段交付。
 - 允许在等待期间做不承诺行为的调研/讨论，不允许提前在代码中宣称下一阶段的能力。
 - 每个阶段完成后：更新本文件状态表、对应 plan 的复选框、`STATUS.md`，并在 plan 中记录
@@ -30,26 +30,26 @@ I0 ──▶ I1 ──▶ I2 ──▶ I3 ──▶ I4 ──▶ I5
 
 ## 状态表
 
-| 顺序 | Plan | 状态 | 依赖 | 解锁 | 退出条件摘要 |
+| 编号 | Plan | 状态 | 依赖 | 解锁 | 退出条件摘要 |
 | --- | --- | --- | --- | --- | --- |
-| I0 | [契约 + 可行性](I0-contracts-and-feasibility.md) | **complete** | — | I1 | workspace、决策、core `no_std + alloc`、Taffy 0.14 适配可编译/测试 |
-| I1 | [CPU 垂直切片](I1-cpu-vertical-slice.md) | **complete** | I0 | I2 | 320×240 软件渲染、基本 widget、黄金哈希、layout/render/widget 测试 |
-| I2 | [增量运行时](I2-incremental-runtime.md) | **in_progress** | I1 | I3、I4 | layout/paint 分离、damage、绑定/revision、Surface 重试语义完整 |
-| I3 | [Bevy 集成 + 声明式 API](I3-bevy-integration.md) | **planned** | I2 | I4 | `bevy_embedded_ui` 插件/调度/句柄/builder；同一 view 的 host 预览 |
-| I4 | [输入 / 焦点 / 交互](I4-input-focus.md) | **planned** | I3 | I5 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
-| I5 | [嵌入式加固 + 首板](I5-embedding-hardening.md) | **planned** | I4 | post-v0 | 总预算/容量错误、ESP32-S3 等价模拟、测量证据、实板 gate |
-| — | [Post-v0 候选池](post-v0.md) | not scheduled | 各自前置 | — | 文本系统、widget 库、主题/动画、无障碍、更多后端 |
+| 0001 | [契约 + 可行性](0001-contracts-and-feasibility.md) | **complete** | — | 0002 | workspace、决策、core `no_std + alloc`、Taffy 0.14 适配可编译/测试 |
+| 0002 | [CPU 垂直切片](0002-cpu-vertical-slice.md) | **complete** | 0001 | 0003 | 320×240 软件渲染、基本 widget、黄金哈希、layout/render/widget 测试 |
+| 0003 | [增量运行时](0003-incremental-runtime.md) | **in_progress** | 0002 | 0004、0005 | layout/paint 分离、damage、绑定/revision、Surface 重试语义完整 |
+| 0004 | [Bevy 集成 + 声明式 API](0004-bevy-integration.md) | **planned** | 0003 | 0005 | `bevy_embedded_ui` 插件/调度/句柄/builder；同一 view 的 host 预览 |
+| 0005 | [输入 / 焦点 / 交互](0005-input-focus.md) | **planned** | 0004 | 0006 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
+| 0006 | [嵌入式加固 + 首板](0006-embedding-hardening.md) | **planned** | 0005 | post-v0 | 总预算/容量错误、ESP32-S3 等价模拟、测量证据、实板 gate |
+| 0007 | [Post-v0 候选池](0007-post-v0-candidates.md) | not scheduled | 各自前置 | — | 文本系统、widget 库、主题/动画、无障碍、更多后端 |
 
-## 当前 I2 的剩余项（详情见 plan）
+## 当前 0003 的剩余项（详情见 plan）
 
 - [ ] 最小 binding/revision 表（不造通用响应式图）
 - [ ] 祖先 clip 与 damage 的精确规则（当前只裁 viewport）
 - [ ] `DirtyRegions` 溢出在运行时的集成测试
 - [ ] 同值写入无变化的显式测试、结构变更/子树移动的 damage 测试
-- [ ] 绑定、事件、draw command 等上限的规划与错误路径（可拆到 I3/I5）
+- [ ] 绑定、事件、draw command 等上限的规划与错误路径（可拆到 0004/0006）
 
-I2 的已实现部分见 [I2 实施清单](I2-incremental-runtime.md) 和
-[STATUS](../STATUS.md)。I3 尚未创建 `bevy_embedded_ui` crate。
+0003 的已实现部分见 [0003 实施清单](0003-incremental-runtime.md) 和
+[STATUS](../STATUS.md)。0004 尚未创建 `bevy_embedded_ui` crate。
 
 ## 每个 plan 的固定结构
 
@@ -70,12 +70,12 @@ I2 的已实现部分见 [I2 实施清单](I2-incremental-runtime.md) 和
 
 | 候选 | 前置（至少） | 说明 |
 | --- | --- | --- |
-| T1 文本系统 | I2 + I4 | CJK、整形、字形缓存、文本容量、IME 输入是独立里程碑 |
-| W1 常用控件 | I4 | Slider/Checkbox/Switch/ProgressBar/ScrollView，先证明交互与滚动 |
+| T1 文本系统 | 0003 + 0005 | CJK、整形、字形缓存、文本容量、IME 输入是独立里程碑 |
+| W1 常用控件 | 0005 | Slider/Checkbox/Switch/ProgressBar/ScrollView，先证明交互与滚动 |
 | W2 高级控件 | W1 + T1 | TextInput/Dropdown/List/Table/Chart/Navigation 等 |
-| H1 Theme/Animation | I4 | 主题 token、状态 layer、动画；必须遵守失效分级 |
-| A1 Accessibility | I4 | AccessKit/语义树、焦点、辅助技术 |
-| P1 更多后端/预览 | I5（Surface 稳定） | Web Canvas、wgpu、Linux framebuffer、桌面窗口预览 |
-| D1 诊断/性能工具 | I2 之后可逐步 | 计数器、分配追踪、帧分析、preview 工具 |
+| H1 Theme/Animation | 0005 | 主题 token、状态 layer、动画；必须遵守失效分级 |
+| A1 Accessibility | 0005 | AccessKit/语义树、焦点、辅助技术 |
+| P1 更多后端/预览 | 0006（Surface 稳定） | Web Canvas、wgpu、Linux framebuffer、桌面窗口预览 |
+| D1 诊断/性能工具 | 0003 之后可逐步 | 计数器、分配追踪、帧分析、preview 工具 |
 
 这些是候选，不是当前已经排期的承诺；开始前要有自己的 plan、退出条件和证据要求。

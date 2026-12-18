@@ -1,12 +1,12 @@
 ---
-title: "I1 · 无 Bevy 的 CPU 垂直切片"
+title: "0002 · 无 Bevy 的 CPU 垂直切片"
 status: complete
-depends_on: ["I0"]
-unlocks: ["I2"]
+depends_on: ["0001"]
+unlocks: ["0003"]
 updated: "2026-12-18"
 ---
 
-# I1 · 无 Bevy 的 CPU 垂直切片
+# 0002 · 无 Bevy 的 CPU 垂直切片
 
 ## 目标
 
@@ -15,8 +15,8 @@ updated: "2026-12-18"
 
 ## 依赖与解锁
 
-- 依赖：I0 的 core 树/布局/damage/几何和 Taffy 适配。
-- 解锁：I2 的增量链路（它需要可工作的静态帧作为基线）。
+- 依赖：0001 的 core 树/布局/damage/几何和 Taffy 适配。
+- 解锁：0003 的增量链路（它需要可工作的静态帧作为基线）。
 
 ## 工作包
 
@@ -45,7 +45,7 @@ updated: "2026-12-18"
 - [x] 没有 Bevy / `bevy_ui` / `wgpu` / `std` 进入共享 crate 的依赖图；`unsafe` 被禁止。
 - [x] [STATUS](../STATUS.md) 和 README 明确区分已实现与计划。
 
-**I1 的边界（不要误读）**：只完成软件渲染和最小 widget 外观；不是可用的完整 GUI。尚无输入、
+**0002 的边界（不要误读）**：只完成软件渲染和最小 widget 外观；不是可用的完整 GUI。尚无输入、
 Bevy 集成、Slider/文本输入、圆角/图片、字体系统、父级裁剪。详见 [STATUS](../STATUS.md)。
 
 ## 验证命令
@@ -72,6 +72,6 @@ cargo check -p embedded_ui_widgets --target riscv32imac-unknown-none-elf
 
 ## 不在本计划
 
-- 增量失效/damage/绑定（I2）；Bevy 插件与声明式 API（I3）；输入/焦点（I4）；
-  ESP32-S3 模拟与上板（I5）；中文、整形、IME、图片、圆角、AA、滚动、主题系统；
+- 增量失效/damage/绑定（0003）；Bevy 插件与声明式 API（0004）；输入/焦点（0005）；
+  ESP32-S3 模拟与上板（0006）；中文、整形、IME、图片、圆角、AA、滚动、主题系统；
   任何性能/内存数字承诺（未测量）。

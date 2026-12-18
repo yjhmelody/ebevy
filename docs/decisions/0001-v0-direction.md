@@ -35,7 +35,7 @@ v0 renders in software to a pixel buffer and presents through a small Surface co
 
 ### D4 — First hardware target: ESP32-S3
 
-I5 uses host-side simulation with ESP32-S3-class parameters (RGB565, limited transfer buffer, SPI window update). Real-board validation is a separate gate and is not implied by host tests.
+0006 uses host-side simulation with ESP32-S3-class parameters (RGB565, limited transfer buffer, SPI window update). Real-board validation is a separate gate and is not implied by host tests.
 
 ### D5 — ASCII bitmap text in v0
 
@@ -44,5 +44,5 @@ v0 ships single-line ASCII bitmap text to establish the text measurement/raster 
 ## Consequences
 
 - The six contracts in report §5.4 (Widget Tree, Reactive Binding, Layout, Dirty Tracking, Renderer, Surface) are the architectural starting point.
-- Iteration order is I0 (contract feasibility), I1 (CPU vertical slice), I2 (incremental path — the core value proof), I3 (Bevy integration + declarative API), I4 (input/focus), I5 (embedding hardening + first board).
+- Iteration order is 0001 (contract feasibility), 0002 (CPU vertical slice), 0003 (incremental path — the core value proof), 0004 (Bevy integration + declarative API), 0005 (input/focus), 0006 (embedding hardening + first board).
 - If any of these assumptions fails on measurement, record a new decision that revisits the specific point rather than silently relaxing the constraint.

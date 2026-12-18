@@ -1,25 +1,25 @@
 ---
-title: "I4 · 输入、焦点与交互"
+title: "0005 · 输入、焦点与交互"
 status: planned
-depends_on: ["I3"]
-unlocks: ["I5"]
+depends_on: ["0004"]
+unlocks: ["0006"]
 updated: "2026-12-18"
 ---
 
-# I4 · 输入、焦点与交互
+# 0005 · 输入、焦点与交互
 
 ## 目标
 
 让 UI 真正可操作：平台事件归一化为 `UiEvent`，按最新布局做 hit-test，驱动焦点与 pointer
-capture，产生语义 action；Button/至少一个状态控件能通过交互改变应用状态，并走 I2 的增量
+capture，产生语义 action；Button/至少一个状态控件能通过交互改变应用状态，并走 0003 的增量
 damage/Surface 路径。
 
 输入语义属于 UI Runtime（不依赖 Bevy 或某个窗口库）；Bevy 只是输入事件的一个来源。
 
 ## 依赖与解锁
 
-- **依赖**：I3（Bevy 适配层、`UiHandle`/事件出口）与 I2（damage/绑定/重试状态机）。
-- **解锁**：I5（首板验收需要在真实输入形式下检查）。
+- **依赖**：0004（Bevy 适配层、`UiHandle`/事件出口）与 0003（damage/绑定/重试状态机）。
+- **解锁**：0006（首板验收需要在真实输入形式下检查）。
 
 ## 工作包
 
@@ -30,7 +30,7 @@ damage/Surface 路径。
 - [ ] 有界事件队列（容量显式，超限 error/报告，不丢而不报）；可合并高频 pointer move，
       但不能改变 down/up 的次序。
 - [ ] 输入是外部驱动/Behave 适配器送入；Core 不轮询窗口、不使用墙钟、不阻塞。
-- [ ] Bevy 输入适配：把 `bevy_input` 事件按 schedule 放进队列（I3 的 SystemSet 次序）。
+- [ ] Bevy 输入适配：把 `bevy_input` 事件按 schedule 放进队列（0004 的 SystemSet 次序）。
 
 ### B. Hit test 与事件路由
 
@@ -100,4 +100,4 @@ just check
 - 事件坐标的缩放来源（Surface 的 logical size 与 scale；Bevy 窗口物理→逻辑谁来归一化）；
 - 冒泡/捕获模型是否 v0 需要，还是只做「最具体命中节点 + 祖先 action」；
 - tab order 的显式 index 是否 v0 需要；
-- Slider 是否就是 I4 的第一个状态控件（还是更简单的 Toggle）。
+- Slider 是否就是 0005 的第一个状态控件（还是更简单的 Toggle）。

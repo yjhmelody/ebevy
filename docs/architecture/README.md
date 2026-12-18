@@ -15,7 +15,7 @@
         Bevy Resource / Component / Observer / Schedule
                           │
                           ▼
-              bevy_embedded_ui（I3，尚未实现）
+              bevy_embedded_ui（0004，尚未实现）
          Plugin · Schedule · UiHandle 桥 · 输入/时间适配
                           │
                           ▼
@@ -49,13 +49,13 @@ embedded_ui_core ← embedded_ui_render ← embedded_ui_widgets ← bevy_embedde
 
 | crate | 状态 | 职责 |
 | --- | --- | --- |
-| `embedded_ui_core` | 已实现（I0–I2 部分） | 代际 `NodeId` 保留树、`LayoutStyle`、Taffy 0.14 适配、`DirtyRegions<N>`、逻辑/物理几何 |
-| `embedded_ui_render` | 已实现（I1–I2 部分） | `DrawCommand`、软件光栅器、`FrameBuffer`、像素格式、`Surface` 契约、`PixelWindow` |
-| `embedded_ui_widgets` | 已实现（I1–I2 部分） | `Ui` 编排、Container/Text/Button、增量 damage、`RenderStats`、`Theme` 占位 |
-| `bevy_embedded_ui` | **尚未创建**（I3） | Bevy 插件、Schedule 桥、句柄、输入/时间适配、声明式 API |
-| `examples/dashboard` | 已实现（I1） | host 软件渲染的 320×240 仪表盘，输出 PPM 与统计 |
+| `embedded_ui_core` | 已实现（0001–0003 部分） | 代际 `NodeId` 保留树、`LayoutStyle`、Taffy 0.14 适配、`DirtyRegions<N>`、逻辑/物理几何 |
+| `embedded_ui_render` | 已实现（0002–0003 部分） | `DrawCommand`、软件光栅器、`FrameBuffer`、像素格式、`Surface` 契约、`PixelWindow` |
+| `embedded_ui_widgets` | 已实现（0002–0003 部分） | `Ui` 编排、Container/Text/Button、增量 damage、`RenderStats`、`Theme` 占位 |
+| `bevy_embedded_ui` | **尚未创建**（0004） | Bevy 插件、Schedule 桥、句柄、输入/时间适配、声明式 API |
+| `examples/dashboard` | 已实现（0002） | host 软件渲染的 320×240 仪表盘，输出 PPM 与统计 |
 
-I2 的具体缺口、未验证项只写在 [STATUS](../STATUS.md)；本目录描述的是**规范及其当前实现程度**，不把计划当现状。
+0003 的具体缺口、未验证项只写在 [STATUS](../STATUS.md)；本目录描述的是**规范及其当前实现程度**，不把计划当现状。
 
 ## 2. 所有权边界
 

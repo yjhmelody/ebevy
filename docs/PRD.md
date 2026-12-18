@@ -5,7 +5,7 @@
 | 文档版本 | v0 基线（accepted） |
 | 日期 | 2026-12-18 |
 | 产品名 | **Bevy Embedded UI**（仓库代号 `ebevy`） |
-| 当前实现状态 | I0–I1 完成，I2 进行中；详见 [STATUS](STATUS.md) |
+| 当前实现状态 | 0001–0002 完成，0003 进行中；详见 [STATUS](STATUS.md) |
 | 依据 | [vut / mirui 调研与设计报告](research/bevy-embedded-ui-research-and-design.md)、[决策记录 0001](decisions/0001-v0-direction.md) |
 
 本文定义**产品要解决的问题、目标用户、范围与验收语义**。技术契约见 [architecture](architecture/README.md)，
@@ -124,37 +124,37 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 6. flush/end 失败 → damage 保留，重试成功后才确认；
 7. content loss / transient surface → 触发全屏重绘。
 
-> 当前状态：I0–I1 完成，I2 的增量链路已有实现与测试（见 [STATUS](STATUS.md)）；
-> I3–I5 尚未开始。上面是 v0 的验收目标，不是此刻已全部完成的能力宣称。
+> 当前状态：0001–0002 完成，0003 的增量链路已有实现与测试（见 [STATUS](STATUS.md)）；
+> 0004–0006 尚未开始。上面是 v0 的验收目标，不是此刻已全部完成的能力宣称。
 
 ---
 
 ## 5. 功能需求
 
 优先级：**P0** = v0 核心链路的硬要求；**P1** = v0 完整闭环需要；
-**P2** = v0 之后首批扩展。阶段（I0–I5）见 [plans](plans/README.md)。
+**P2** = v0 之后首批扩展。阶段（0001–0006）见 [plans](plans/README.md)。
 
 | 编号 | 需求 | 优先级 | 验收语义 / 阶段 |
 | --- | --- | --- | --- |
-| FR-01 | 保留式 UI 树，稳定代际 NodeId，有限节点数 | P0 | 删除后旧 id 不能访问新节点；超容量返回错误。I0 |
-| FR-02 | 布局：行/列 flex、padding、gap、宽高（px/百分比）、grow/shrink、对齐 | P0 | 复用 Taffy 0.14；只做需要的子集；布局只在 LayoutDirty 时运行。I0–I1 |
-| FR-03 | 测量：文本/叶子测量的尺寸参与布局 | P0 | 测量变化会触发受影响节点重排；当前为叶子测量回调。I1 |
-| FR-04 | 视觉与控件：Container/Panel、Text、Button；可设 fill | P0 | 有外观渲染与点击前的静态状态；I1 |
-| FR-05 | 失效分层：Layout 与 Paint 分开 | P0 | fill 改变不触发 layout；文本改变总是 paint，测量变化才 layout。I2 |
-| FR-06 | Damage：旧 ∪ 新矩形、视口裁剪、有界合并、不静默丢失 | P0 | 初始全屏；单节点变化只覆盖其矩形；溢出合并而非丢弃。I2 |
-| FR-07 | Surface 事务：begin / flush / end / abort；失败可重试 | P0 | 成功 `end` 才确认 damage；失败后 damage 保留。I2 |
-| FR-08 | `needs_redraw` / Persistent vs Transient 语义 | P0 | 内容丢失或 Transient 有 damage → 全屏重绘；无 damage 的帧不 flush。I2 |
-| FR-09 | 软件渲染：填充、描边、文本、clip；物理像素格式 | P0 | RGB565 / RGB565Swapped / RGB888 / RGBA8888；bitmap 文本。I1 |
-| FR-10 | 文本 v0：单行 ASCII 位图测量与光栅 | P0 | 8x8 cell、整数倍 scale；无整形、wrap、CJK。I1 |
-| FR-11 | Bevy 集成：Plugin、Schedule 驱动、Resource/状态适配 | P1 | `bevy_embedded_ui` 是唯一的 Bevy 依赖入口；共享 core 不依赖 Bevy。I3 |
-| FR-12 | 声明式 builder + ECS 句柄 API | P1 | 常规应用不手写大量 Entity/Component；同时保留 ECS 可控路径。I3 |
-| FR-13 | 绑定/响应式更新（最小 revision 机制） | P1 | 值不变不失效；变更门控；不引入通用 Computed/Effect 图作为 v0 前提。I2–I3 |
-| FR-14 | 输入、命中、焦点、基本交互 | P1 | 输入队列有界；先 ensure_layout 再 hit-test；按钮 press/release；Tab 顺序。I4 |
-| FR-15 | 首个有状态控件（Slider 或等价）作为验证 | P1 | 通过值变化验证交互→状态→增量更新闭环。I4 |
-| FR-16 | 明确的内存预算与错误 | P1 | 节点、深度、绑定、事件、脏区、draw command、文本缓存的配置项与超限错误。I2/I5 |
-| FR-17 | 诊断与证据：damage/flush/layout 计数、测试快照 | P1 | counters、golden hash、无变化零 flush 的自动断言。I1–I5 |
-| FR-18 | ESP32-S3 参数的主机模拟 | P1 | RGB565、有限传输缓冲、局部窗口 flush；不当作实板证据。I5 |
-| FR-19 | 后续文字系统（CJK、整形、IME、字形缓存） | P2 | 独立文本里程碑，不阻塞 I0–I4；须有自己的预算与失败语义。 |
+| FR-01 | 保留式 UI 树，稳定代际 NodeId，有限节点数 | P0 | 删除后旧 id 不能访问新节点；超容量返回错误。0001 |
+| FR-02 | 布局：行/列 flex、padding、gap、宽高（px/百分比）、grow/shrink、对齐 | P0 | 复用 Taffy 0.14；只做需要的子集；布局只在 LayoutDirty 时运行。0001–0002 |
+| FR-03 | 测量：文本/叶子测量的尺寸参与布局 | P0 | 测量变化会触发受影响节点重排；当前为叶子测量回调。0002 |
+| FR-04 | 视觉与控件：Container/Panel、Text、Button；可设 fill | P0 | 有外观渲染与点击前的静态状态；0002 |
+| FR-05 | 失效分层：Layout 与 Paint 分开 | P0 | fill 改变不触发 layout；文本改变总是 paint，测量变化才 layout。0003 |
+| FR-06 | Damage：旧 ∪ 新矩形、视口裁剪、有界合并、不静默丢失 | P0 | 初始全屏；单节点变化只覆盖其矩形；溢出合并而非丢弃。0003 |
+| FR-07 | Surface 事务：begin / flush / end / abort；失败可重试 | P0 | 成功 `end` 才确认 damage；失败后 damage 保留。0003 |
+| FR-08 | `needs_redraw` / Persistent vs Transient 语义 | P0 | 内容丢失或 Transient 有 damage → 全屏重绘；无 damage 的帧不 flush。0003 |
+| FR-09 | 软件渲染：填充、描边、文本、clip；物理像素格式 | P0 | RGB565 / RGB565Swapped / RGB888 / RGBA8888；bitmap 文本。0002 |
+| FR-10 | 文本 v0：单行 ASCII 位图测量与光栅 | P0 | 8x8 cell、整数倍 scale；无整形、wrap、CJK。0002 |
+| FR-11 | Bevy 集成：Plugin、Schedule 驱动、Resource/状态适配 | P1 | `bevy_embedded_ui` 是唯一的 Bevy 依赖入口；共享 core 不依赖 Bevy。0004 |
+| FR-12 | 声明式 builder + ECS 句柄 API | P1 | 常规应用不手写大量 Entity/Component；同时保留 ECS 可控路径。0004 |
+| FR-13 | 绑定/响应式更新（最小 revision 机制） | P1 | 值不变不失效；变更门控；不引入通用 Computed/Effect 图作为 v0 前提。0003–0004 |
+| FR-14 | 输入、命中、焦点、基本交互 | P1 | 输入队列有界；先 ensure_layout 再 hit-test；按钮 press/release；Tab 顺序。0005 |
+| FR-15 | 首个有状态控件（Slider 或等价）作为验证 | P1 | 通过值变化验证交互→状态→增量更新闭环。0005 |
+| FR-16 | 明确的内存预算与错误 | P1 | 节点、深度、绑定、事件、脏区、draw command、文本缓存的配置项与超限错误。0003/0006 |
+| FR-17 | 诊断与证据：damage/flush/layout 计数、测试快照 | P1 | counters、golden hash、无变化零 flush 的自动断言。0002–0006 |
+| FR-18 | ESP32-S3 参数的主机模拟 | P1 | RGB565、有限传输缓冲、局部窗口 flush；不当作实板证据。0006 |
+| FR-19 | 后续文字系统（CJK、整形、IME、字形缓存） | P2 | 独立文本里程碑，不阻塞 0001–0005；须有自己的预算与失败语义。 |
 | FR-20 | 更多控件、主题、动画、无障碍、Web/GPU 预览 | P2 | 单独 plan，不混入 v0 的退出条件。 |
 
 ### 5.1 后续控件方向（不进入 v0 验收）
@@ -231,15 +231,15 @@ app.ui(|ui| {
 
 | 阶段 | 主题 | 主要交付 |
 | --- | --- | --- |
-| I0 | 契约与可行性 | 决策记录、workspace、core 基础、Taffy no_std 适配 |
-| I1 | CPU 垂直切片 | 软件渲染、基本 widget、快照与 golden |
-| I2 | 增量运行时 | layout/paint 失效、damage、Surface 事务、重试语义；**当前进行中** |
-| I3 | Bevy 集成 + 声明式 API | `bevy_embedded_ui` 插件、调度、句柄、builder |
-| I4 | 输入 / 焦点 / 交互 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
-| I5 | 嵌入式加固 / 首板 | 全套预算、ESP32-S3 模拟、实板 gate |
+| 0001 | 契约与可行性 | 决策记录、workspace、core 基础、Taffy no_std 适配 |
+| 0002 | CPU 垂直切片 | 软件渲染、基本 widget、快照与 golden |
+| 0003 | 增量运行时 | layout/paint 失效、damage、Surface 事务、重试语义；**当前进行中** |
+| 0004 | Bevy 集成 + 声明式 API | `bevy_embedded_ui` 插件、调度、句柄、builder |
+| 0005 | 输入 / 焦点 / 交互 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
+| 0006 | 嵌入式加固 / 首板 | 全套预算、ESP32-S3 模拟、实板 gate |
 | 之后 | 文本、更多 widget、主题、动画、a11y… | 独立 plan，不阻塞 v0 |
 
-依赖顺序：`I0 → I1 → I2 → I3 → I4 → I5`。详细依赖图与每个阶段的退出条件见
+依赖顺序：`0001 → 0002 → 0003 → 0004 → 0005 → 0006`。详细依赖图与每个阶段的退出条件见
 [plans/README.md](plans/README.md)。
 
 ---
@@ -249,7 +249,7 @@ app.ui(|ui| {
 只有同时满足以下条件，才把 v0 标为完成：
 
 - [ ] v0 功能需求（FR-01 至 FR-18 中标记为 P0/P1 的当前范围）有对应实现与测试；
-- [ ] I0–I5 的退出条件在 `docs/plans` 中逐项满足并链接证据；
+- [ ] 0001–0006 的退出条件在 `docs/plans` 中逐项满足并链接证据；
 - [ ] Core 的 `no_std + alloc` 目标编译持续通过；
 - [ ] 同一 view 在桌面预览与 ESP32-S3 参数模拟上产生一致的布局/像素/局部 flush 结果；
 - [ ] 无变化帧零布局、零绘制、零 flush；单值变化只覆盖必要区域；
@@ -278,4 +278,4 @@ app.ui(|ui| {
 
 ## 11. 变更记录
 
-- 2026-12-18：初版。根据已接受的调研报告与决策记录 0001 建立产品边界、v0 目标、FR/NFR 与验收原则；与当前 I0–I1 实现、I2 进行中的状态保持一致。
+- 2026-12-18：初版。根据已接受的调研报告与决策记录 0001 建立产品边界、v0 目标、FR/NFR 与验收原则；与当前 0001–0002 实现、0003 进行中的状态保持一致。

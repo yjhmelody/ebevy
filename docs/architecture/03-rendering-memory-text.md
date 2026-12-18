@@ -45,7 +45,7 @@ UiTree (layouts + widget data)
 
 坐标全部是物理整数像素。`DrawList` 是一次 paint 的 scratch，不存跨帧状态；文本 command
 借用 widget 拥有的字符串。**当前** `Ui::paint_damage` 为每个 damage 区域新建 `DrawList`，
-未做 scratch 复用；这是后续 I2/I5 的优化点，不是已经实现的「零稳态分配」。
+未做 scratch 复用；这是后续 0003/0006 的优化点，不是已经实现的「零稳态分配」。
 
 ### 1.3 裁剪
 
@@ -119,7 +119,7 @@ UiTree (layouts + widget data)
 
 ### 2.3 内存/预算的下一步
 
-- `UiLimits` 扩为配置对象（具体字段在 I5 plan）：节点、深度、绑定、事件、draw command、
+- `UiLimits` 扩为配置对象（具体字段在 0006 plan）：节点、深度、绑定、事件、draw command、
   文本缓存等；每项有 `Err(Capacity)` 类错误，测试覆盖。
 - 记录分配计数/峰值（至少 host）；对 target 的堆使用做保守估计并标注「未测量」。
 - 热路径减少 `Vec`/`String` 重新分配：scratch 复用、`InlineStr` 类栈缓冲（借鉴 VUT/mirui），
@@ -140,7 +140,7 @@ UiTree (layouts + widget data)
 
 ### 3.2 后续文本里程碑（T1，不在 v0）
 
-需要单独 plan，不阻塞 I0–I4：
+需要单独 plan，不阻塞 0001–0005：
 
 - 独立的测量/整形/光栅/缓存边界与容量；
 - 字形缓存预算、字体子集/回退、CJK、IME、BiDi；
@@ -160,7 +160,7 @@ UiTree (layouts + widget data)
   FNV-1a 哈希固定初始帧。
 - **没有** ESP32-S3 代码、没有 SPI/LCD 驱动、没有 DMA、没有实板或 RTOS 验证。
 
-### 4.2 首个硬件目标（I5+）
+### 4.2 首个硬件目标（0006+）
 
 - 以 ESP32-S3 为第一目标，host 模拟的参数至少包括 240×240、RGB565（可能需要 swapped）、
   有限传输缓冲、SPI window 式局部 flush；

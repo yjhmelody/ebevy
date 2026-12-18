@@ -4,7 +4,7 @@
 
 > `ebevy` is the working repository name. The product name used in the design is **Bevy Embedded UI**.
 
-**Status: I0–I1 complete, I2 in progress (2026-12-18).** The first vertical slice
+**Status: 0001–0002 complete, 0003 in progress (2026-12-18).** The first vertical slice
 exists: retained tree, Taffy layout adapter, bounded damage tracking, software
 rendering, the Surface contract, and a small Text/Button/Panel runtime with
 incremental damage and commit/retry tests. Bevy integration, input/focus and
@@ -33,7 +33,7 @@ Accepted 2026-12-18 (details: [decision record 0001](docs/decisions/0001-v0-dire
 
 - [PRD](docs/PRD.md) — product positioning, users, v0 goals, functional/non-functional requirements, acceptance.
 - [Architecture](docs/architecture/README.md) — six contracts, ownership, Bevy boundary, rendering/memory/text rules.
-- [Plans](docs/plans/README.md) — dependency-ordered milestones I0–I5, exit conditions and the post-v0 candidates.
+- [Plans](docs/plans/README.md) — dependency-ordered milestones 0001–0006, exit conditions and the post-v0 candidates.
 - [vut / mirui research and design report](docs/research/bevy-embedded-ui-research-and-design.md) — the background evidence, trade-offs and source decisions.
 - [Decision record 0001](docs/decisions/0001-v0-direction.md) — the five decisions above, with their consequences.
 - [Decision record 0002](docs/decisions/0002-bevy-ui-boundary.md) — why `bevy_ui` is not the default cross-target backend; what Bevy pieces we reuse instead.
@@ -47,12 +47,12 @@ crates/
   embedded_ui_core/      # implemented: tree, layout, invalidation, bounded damage
   embedded_ui_render/    # implemented: DrawCommand, software raster, FrameBuffer, Surface trait
   embedded_ui_widgets/   # implemented: Text / Button / Container, Ui builder + incremental present
-  bevy_embedded_ui/      # not created yet (I3): Bevy Plugin / schedule bridge / input adapter
+  bevy_embedded_ui/      # not created yet (0004): Bevy Plugin / schedule bridge / input adapter
 examples/
   dashboard/             # implemented: 320x240 headless dashboard -> PPM snapshots
 ```
 
-`bevy_embedded_ui` and the shared desktop/mcu-sim example hosts are next (I3–I5).
+`bevy_embedded_ui` and the shared desktop/mcu-sim example hosts are next (0004–0006).
 The four-crate split above is still the intended shape; new crates appear only
 when a real dependency boundary is implemented.
 

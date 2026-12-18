@@ -19,7 +19,7 @@
 写成可执行的规则，并标注当前实现（见 [STATUS](../STATUS.md)）。
 
 > 命名说明：`NodeId`、`UiTree`、`LayoutStyle`、`DirtyRegions`、`DrawCommand`、`Surface` 是当前
-> 代码里的名字；`BindingId`、`ReactiveModel` 等是规范里的语义名，I2/I3 尚未实现绑定表。
+> 代码里的名字；`BindingId`、`ReactiveModel` 等是规范里的语义名，0003/0004 尚未实现绑定表。
 
 ---
 
@@ -88,18 +88,18 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
 
 ### 旧式与目标 API
 
-当前 I1/I2 的可用 API 是显式 setter：`Ui::set_text`、`Ui::set_fill`。这是刻意的最小基座：
+当前 0002/0003 的可用 API 是显式 setter：`Ui::set_text`、`Ui::set_fill`。这是刻意的最小基座：
 它让失效/绘制语义先跑通，避免一开始就造响应式框架。
 
-目标 API 是 revision 绑定（I2 尾部 + I3）：应用可以声明「这段文字跟随温度资源」，运行时只
+目标 API 是 revision 绑定（0003 尾部 + 0004）：应用可以声明「这段文字跟随温度资源」，运行时只
 对变化源求值。Bevy 侧优先用 `Changed<Resource>` / `Changed<Component>` 或显式 dirty 位，
 不要求用户理解 ECS 的 tick 细节。声明式 builder 可以在此之上提供 `.bind(...)` 糖。
 
 ### 当前缺口
 
-- 未实现 `BindingId` / binding table / revision 记录；I2 进行中。
-- Bevy 集成层未实现，因此目前没有 `Changed<T>` 适配器；见 [plans/I2](../plans/I2-incremental-runtime.md)
-  与 [plans/I3](../plans/I3-bevy-integration.md)。
+- 未实现 `BindingId` / binding table / revision 记录；0003 进行中。
+- Bevy 集成层未实现，因此目前没有 `Changed<T>` 适配器；见 [plans/0003](../plans/0003-incremental-runtime.md)
+  与 [plans/0004](../plans/0004-bevy-integration.md)。
 - 没有 Computed/派生缓存和异步资源等待；这些不属于 v0 承诺。
 
 ---
@@ -128,7 +128,7 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
   之后的 Damage、Surface、DMA 只用整数矩形。不要在另外一层使用不同的取整。
 - **失败**：无根、Taffy 错误等返回 `LayoutError`；失败的一帧不得替换为「布局成功」状态，也不
   得用过期几何派发空间输入。旧的 bounds 保留到布局成功。（当前实现：错误直接从 `Ui::sync` 返回。）
-- **深度/节点限制**：节点数当前有 `UiTree::new(max_nodes)` 上限；树深限制是 I5 的安全项
+- **深度/节点限制**：节点数当前有 `UiTree::new(max_nodes)` 上限；树深限制是 0006 的安全项
   （Taffy 递归）。
 
 ### 当前实现
@@ -198,7 +198,7 @@ ui.set_text(...) / set_fill(...)
   无 damage 的帧仍不 flush。
 - **空闲**：没有输入、绑定变化或失效时，不 layout、不 paint、不 flush。宿主决定何时调用；
   Runtime 不拥有主循环。
-- **事件顺序（I4 前需固定）**：空间输入前必须保证布局新鲜（`ensure_layout`）；布局失败
+- **事件顺序（0005 前需固定）**：空间输入前必须保证布局新鲜（`ensure_layout`）；布局失败
   不派发空间事件。事件处理导致的失效在同一帧的 settle 中处理，不无限循环。
 
 ### 当前实现映射
@@ -209,12 +209,12 @@ ui.set_text(...) / set_fill(...)
 - 测试：[incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs) 覆盖全屏首帧、
   等宽文本局部重绘、仅颜色改不布局、测量变更、失败重试、`needs_redraw`、transient。
 
-### I2 还缺的东西
+### 0003 还缺的东西
 
 - Binding/revision 表（见 B）。
 - 祖先 clip / 滚动区域与 damage 的精确关系；当前只按 viewport 裁剪。
 - 子节点变化后父/祖先移动矩形覆盖的专项测试；stack 深度/断言的统一错误边界。
-- 全链路分配计数和 draw command/事件/绑定上限的错误行为（I5）。
+- 全链路分配计数和 draw command/事件/绑定上限的错误行为（0006）。
 - `DirtyRegions` 的 overflow **集成级**测试（core 的单元测试已有满时合并）；
   当前未在 `Ui::render` 路径构造真实区域溢出的用例。
 
@@ -233,7 +233,7 @@ ui.set_text(...) / set_fill(...)
   2. **Rasterize**：软件光栅器消费命令，只写目标缓冲的 damage 区域。
 - **DrawCommand** 是临时 scratch，不是持久状态。文本命令借用树拥有的字符串，不在每条命令里
   重新分配 `String`；`DrawList` 可复用。当前实现每个 damage 区域新建 `DrawList`/部分 Vec
-  （I2 的 v0 简化，尚未做 scratch 复用）。
+  （0003 的 v0 简化，尚未做 scratch 复用）。
 - **v0 命令集**：`FillRect`、`StrokeRect`、`Text`、`PushClip`、`PopClip`。像素格式至少
   RGB565 / RGB565Swapped / RGB888 / RGBA8888。首版不做圆角、渐变、阴影、图片、抗锯齿。
 - **绘制顺序**：当前为树的先序（父、子）。z-index/排序是后续扩展；不能在未定义前依赖。
@@ -317,14 +317,14 @@ trait Surface {
 
 **稳态帧（当前 v0）**：
 
-1. 宿主/应用修改状态（目前通过 `Ui` 的 setter；I2 尾部/ I3 引入 revision 绑定）；
+1. 宿主/应用修改状态（目前通过 `Ui` 的 setter；0003 尾部/ 0004 引入 revision 绑定）；
 2. `Ui::sync()`：若有 LayoutDirty → `compute_layout` → old/new bounds damage；再合并
    paint-dirty 节点；处理 `full_repaint`；
 3. `Ui::render(target, surface)`：检查 `needs_redraw`、persistence；`begin`；
    `paint_damage`（逐 damage 区域生成命令并光栅化）；逐区域 `flush`；`end`；成功后清 damage；
 4. 没有 damage：直接返回，不调用 Surface 的 begin/flush/end。
 
-**I4 计划的前置约束**：命中测试/焦点改变之前先 `ensure_layout`；布局失败不得用旧几何派发
+**0005 计划的前置约束**：命中测试/焦点改变之前先 `ensure_layout`；布局失败不得用旧几何派发
 空间输入；输入事件处理引起的失效在同一帧 settle，不允许无界循环。
 
 ---
@@ -347,4 +347,4 @@ trait Surface {
 
 当前已覆盖的测试见 [incremental.rs](../../crates/embedded_ui_widgets/tests/incremental.rs) 与
 各 crate 的单元测试；尚未覆盖的列在 [STATUS](../STATUS.md) 与
-[plans/I2](../plans/I2-incremental-runtime.md)。
+[plans/0003](../plans/0003-incremental-runtime.md)。

@@ -1,16 +1,16 @@
 ---
-title: "I3 · Bevy 集成与声明式 API"
+title: "0004 · Bevy 集成与声明式 API"
 status: planned
-depends_on: ["I2"]
-unlocks: ["I4"]
+depends_on: ["0003"]
+unlocks: ["0005"]
 updated: "2026-12-18"
 ---
 
-# I3 · Bevy 集成与声明式 API
+# 0004 · Bevy 集成与声明式 API
 
 ## 目标
 
-在 I2 的增量 Runtime 上增加 `bevy_embedded_ui`：
+在 0003 的增量 Runtime 上增加 `bevy_embedded_ui`：
 
 - 把 `Ui`、目标缓冲和 Surface 接进 Bevy `App` / `World`；
 - 用命名 SystemSet 固定「用户状态更新 → 绑定 → 布局 → 绘制 → present」的顺序；
@@ -20,9 +20,9 @@ updated: "2026-12-18"
 
 ## 依赖与解锁
 
-- **依赖**：I2。必须有可用的 binding/revision 基础、damage/重试语义、明确的 clip 规则。
-- **解锁**：I4（输入/focus 需要 Bevy 的输入适配与事件路径）。
-- 本计划不依赖 I5；I5 再对内存/硬件参数做加固。
+- **依赖**：0003。必须有可用的 binding/revision 基础、damage/重试语义、明确的 clip 规则。
+- **解锁**：0005（输入/focus 需要 Bevy 的输入适配与事件路径）。
+- 本计划不依赖 0006；0006 再对内存/硬件参数做加固。
 
 ## 工作包
 
@@ -43,7 +43,7 @@ updated: "2026-12-18"
 - [ ] 用 `SystemSet` 表达并测试顺序：
       `输入采集 → 用户系统 → 绑定/失效 → ensure_layout → paint → present → 确认 damage`。
       用户 `Update` 应在绘制之前生效；精确 schedule 位置由实现决定并在 README 说明。
-- [ ] 处理 `needs_redraw`、`Persistence`、失败保留与重试：不得绕过 I2 的 Presenter 语义；
+- [ ] 处理 `needs_redraw`、`Persistence`、失败保留与重试：不得绕过 0003 的 Presenter 语义；
       Surface 错误需要以 Bevy 可观察的方式报告。
 - [ ] 无窗口的 Bevy `App::update()` 测试可以构建 UI、布局、软件渲染并断言 flush 结果。
 - [ ] 不用 `bevy_ui`、不用 `bevy_render` 作为软件路径的依赖或实现。
@@ -51,7 +51,7 @@ updated: "2026-12-18"
 ### C. 绑定桥与句柄
 
 - [ ] 最小绑定 API：从 Bevy `Changed<Resource>` / `Changed<Component>`（或显式变更集）到
-      I2 的 revision 表；值没变不产生失效，布局/绘制失效按属性分类。
+      0003 的 revision 表；值没变不产生失效，布局/绘制失效按属性分类。
 - [ ] 不把 ECS 的 change detection 直接当作布局依赖；不要求每帧遍历所有绑定。
 - [ ] `UiHandle` / `UiNodeRef(NodeId)` 句柄组件：将 Entity 与 UI 节点关联；节点/实体生命
       周期（despawn、显式 remove）必须定义并测试，不能靠 stale NodeId 偶然失败。
@@ -66,7 +66,7 @@ updated: "2026-12-18"
 - [ ] Core 的语义 action 队列（`Click(node)` 等）通过 Bevy 适配层转成事件 / Observer /
       Trigger；widget 核心仍不存闭包。
 - [ ] 至少一个 headless Bevy 示例/测试展示「用户改 Resource → 绑定 → 局部重绘」；
-      事件路径的完整交互在 I4 继续。
+      事件路径的完整交互在 0005 继续。
 
 ### E. 共享 view 与两个宿主
 
@@ -75,14 +75,14 @@ updated: "2026-12-18"
 - [ ] 一个 host 预览：软件渲染到 headless 快照（或上传为 Bevy 纹理，二者按实际实现）；
       第一版不要求打开窗口。
 - [ ] 一个最小的 mcu-sim 宿主：使用 RGB565 目标和 240×240 等小屏参数；可先用整屏
-      flush，budget/valid partial 留到 I5 强化。
+      flush，budget/valid partial 留到 0006 强化。
 - [ ] 相同 viewport/scale 下，同一 view 在两种宿主上逻辑 bounds、像素和 damage 计划一致
       （或解释不同 Surface 的合法差异）；写自动比对测试。
 
 ### F. 文档与验证
 
 - [ ] crate README（crate 根 `#![doc = include_str!("../README.md")]`）、示例与 Bevy 版本说明。
-- [ ] `just check` 加入 I3 的新测试；STATUS/计划状态更新。
+- [ ] `just check` 加入 0004 的新测试；STATUS/计划状态更新。
 - [ ] 在 `docs/architecture/02-bevy-integration.md` 的「未决问题」中得到实现答案并回写。
 
 ## 退出条件
@@ -96,7 +96,7 @@ updated: "2026-12-18"
 - [ ] 同一 view 在 desktop host 与 mcu-sim 宿主使用同一套 builder；相同 viewport/scale 下
       布局与像素一致（差异来自 Surface 时须有理由与测试）。
 - [ ] 没有 `bevy_ui`/`bevy_render`/wgpu 进入嵌入式路径；Core 依旧可脱离 Bevy 编译/测试。
-- [ ] `just check` 通过，STATUS 更新并把 I3 标为 complete；未满足项明确写出，不提前宣称。
+- [ ] `just check` 通过，STATUS 更新并把 0004 标为 complete；未满足项明确写出，不提前宣称。
 
 ## 验证命令（目标）
 
@@ -109,7 +109,7 @@ just check
 
 ## 明确的非目标
 
-- 不在 I3 做输入/focus/点击交互（I4）；
+- 不在 0004 做输入/focus/点击交互（0005）；
 - 不默认打开窗口、不引入 `bevy_winit`；桌面预览先 headless/纹理路径；
 - 不做完整主题、动画、滑块、文本输入、中文/IME；
 - 不做内存预算测量、ESP32-S3 实板、DMA；
@@ -121,4 +121,4 @@ just check
 - builder 入口的签名/生命周期：`app.ui(...)` 如何拿到 `Ui` 资源，句柄如何保存；
 - 非 Send Surface 的存放方式；
 - Entity ↔ Node 的删除与回收策略（`UiHandle` 是否 RAII）;
-- `Changed<T>` 适配器的泛型/存储形态（避免到 I4 时重写）。
+- `Changed<T>` 适配器的泛型/存储形态（避免到 0005 时重写）。

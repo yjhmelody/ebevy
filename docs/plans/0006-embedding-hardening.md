@@ -1,12 +1,12 @@
 ---
-title: "I5 · 嵌入式加固与首板"
+title: "0006 · 嵌入式加固与首板"
 status: planned
-depends_on: ["I4"]
+depends_on: ["0005"]
 unlocks: ["post-v0"]
 updated: "2026-12-18"
 ---
 
-# I5 · 嵌入式加固与首板
+# 0006 · 嵌入式加固与首板
 
 ## 目标
 
@@ -23,7 +23,7 @@ updated: "2026-12-18"
 
 ## 依赖与解锁
 
-- **依赖**：I4（输入/焦点/状态控件）与 I2（damage/Surface 语义）。
+- **依赖**：0005（输入/焦点/状态控件）与 0003（damage/Surface 语义）。
 - **解锁**：post-v0 的更多平台/控件/性能工作；本计划不自动解锁任何未经测量的性能承诺。
 
 ## 工作包
@@ -58,7 +58,7 @@ updated: "2026-12-18"
       相同 viewport 做一致性比较）。
 - [ ] 输出每帧的 `damage`、`flushed_regions`、`flushed_bytes`、传输窗口/合并行为；用证据
       说明「改变一个数值只刷新必要区域」。
-- [ ] 对比 I1 的 host snapshot；在同一 viewport、同一格式、同一 view 下逻辑 bounds 与
+- [ ] 对比 0002 的 host snapshot；在同一 viewport、同一格式、同一 view 下逻辑 bounds 与
       damage 计划一致；差异不能静默接受。
 - [ ] 模拟参数与实板屏幕/驱动差异写入文档；不要把模拟通过写成实板通过。
 
@@ -107,7 +107,7 @@ cargo check --release --target riscv32imac-unknown-none-elf
 
 ## 风险
 
-- 没有真实硬件时，I5 的实板 gate 会一直是 `blocked/unverified`；不要把 host sim 当结论；
+- 没有真实硬件时，0006 的实板 gate 会一直是 `blocked/unverified`；不要把 host sim 当结论；
 - `no_std` 编译通过不等于链接/运行成功（需要分配器、临界区、启动代码）；
 - Taffy/`f32` 在无 FPU target 的软浮点成本未测；如果差，再评估定点后端，而不是盲换；
 - 预算过严可能让 UI 构建失败，过松失去意义：需要以真实用例测参数，记录调整理由。

@@ -1,12 +1,12 @@
 ---
-title: "I0 · 契约与可行性"
+title: "0001 · 契约与可行性"
 status: complete
 depends_on: []
-unlocks: ["I1"]
+unlocks: ["0002"]
 updated: "2026-12-18"
 ---
 
-# I0 · 契约与可行性
+# 0001 · 契约与可行性
 
 ## 目标
 
@@ -20,7 +20,7 @@ updated: "2026-12-18"
 ## 依赖与解锁
 
 - 依赖：无。
-- 解锁：I1（CPU 垂直切片）。
+- 解锁：0002（CPU 垂直切片）。
 
 ## 工作包
 
@@ -28,7 +28,7 @@ updated: "2026-12-18"
 - [x] 形成并接受 [决策记录 0001](../decisions/0001-v0-direction.md)：独立 UiTree + Bevy 应用层、
   `no_std + alloc`、Taffy 0.14、软件渲染优先、ESP32-S3 首目标、ASCII 文本 v0。
 - [x] 建立 workspace 与依赖方向：`embedded_ui_core` → `embedded_ui_render` → `embedded_ui_widgets`；
-  `bevy_embedded_ui` 留到 I3，不在 core 依赖中出现。
+  `bevy_embedded_ui` 留到 0004，不在 core 依赖中出现。
 - [x] 写 core 基础：代际 `NodeId`、`UiTree<D>`、`LayoutStyle`、逻辑/物理几何、
   `DirtyRegions<N>`、容量错误。
 - [x] 实现 Taffy 0.14 适配（`taffy-layout` 可选 feature）：row/column、padding、gap、
@@ -56,7 +56,7 @@ cargo check -p embedded_ui_core --no-default-features --target riscv32imac-unkno
 cargo check -p embedded_ui_core --target riscv32imac-unknown-none-elf
 ```
 
-> 本计划是回溯补录的：I0 的实现与 I1 的第一片一起提交，证据以当前仓库内测试/命令为准。
+> 本计划是回溯补录的：0001 的实现与 0002 的第一片一起提交，证据以当前仓库内测试/命令为准。
 > 这并不改变退出条件的含义。
 
 ## 证据与工件
@@ -67,8 +67,8 @@ cargo check -p embedded_ui_core --target riscv32imac-unknown-none-elf
 
 ## 不在本计划
 
-- 任何像素渲染、widget、Surface 实现（属于 I1）；
-- 增量 damage / binding（属于 I2）；
-- Bevy 集成、输入、硬件验证（属于 I3–I5）；
+- 任何像素渲染、widget、Surface 实现（属于 0002）；
+- 增量 damage / binding（属于 0003）；
+- Bevy 集成、输入、硬件验证（属于 0004–0006）；
 - 零分配、Q24.8、更多布局特性（未接受为 v0 前提）；
 - 许可证选择、发布与 CI 托管服务（后续工程事项）。

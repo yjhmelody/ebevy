@@ -55,7 +55,7 @@ the Surface can be a display sink or a test recorder.
   next attempt; `Ui::acknowledge_damage` is available for manual flows.
 - `Persistence::Transient` promotes any damage to the full viewport;
   `Surface::needs_redraw` is treated as content loss and also promotes to full.
-- This is a v0 widget set. There is no input or focus yet (I4), no scrolling,
+- This is a v0 widget set. There is no input or focus yet (0005), no scrolling,
   no images, no layout clipping by parent bounds beyond the damage-region clip,
   no rounded corners, no theming API (the fixed dark `Theme` is a placeholder)
   and no accessibility. Those are deliberately later milestones.

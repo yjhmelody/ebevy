@@ -1,7 +1,7 @@
 # 02 · Bevy 集成边界
 
 本文定义 **Bevy 怎样与 UI Runtime 合作**，不定义具体实现细节。目标 crate
-`bevy_embedded_ui` 尚未创建（I3）；本文件是它的设计契约，而不是当前能力宣称。
+`bevy_embedded_ui` 尚未创建（0004）；本文件是它的设计契约，而不是当前能力宣称。
 
 ## 1. 原则
 
@@ -66,7 +66,7 @@ VUT 展示了「`Widget::spawn` 直接写入 Bevy 层级」的流畅体验；这
 
 ## 4. 计划中的插件与调度
 
-I3 要提供的入口（名称/泛型最终由实现决定）：
+0004 要提供的入口（名称/泛型最终由实现决定）：
 
 ```
 app.add_plugins(EmbeddedUiPlugin::new(display));
@@ -90,7 +90,7 @@ app.ui(|ui| {
 
 - 使用 `SystemSet` 标出命名的阶段（例如 `UiSet::Input`、`UiSet::Bind`、`UiSet::Layout`、
   `UiSet::Paint`、`UiSet::Present`），并把 UI 绘制放在用户 `Update` 之后（如 `PostUpdate`
-  或等价顺序）。**精确的 setName 由 I3 plan 确定**。
+  或等价顺序）。**精确的 setName 由 0004 plan 确定**。
 - 绑定求值只在用户系统之后、布局之前运行，且只读变化的源；
 - `ensure_layout` 是布局的唯一入口：布局失败时不得派发空间输入或提交 damage；
 - paint/present 只在有 damage、`needs_redraw` 或 transient 需要时工作；
@@ -109,7 +109,7 @@ app.ui(|ui| {
 ### 4.3 句柄与生命周期
 
 - 对外句柄（例如 `UiNodeRef(NodeId)`）是小型组件；它不复制节点的几何/样式。
-- 句柄不拥有节点。谁创建/删除节点、以及 `Entity` despawn 是否连带删除 UI 节点，必须在 I3
+- 句柄不拥有节点。谁创建/删除节点、以及 `Entity` despawn 是否连带删除 UI 节点，必须在 0004
   中明确并测试；不能靠「NodeId 可能失效」的偶然行为。
 - 节点删除由 Runtime 的 generation 规则保护；UI 树的所有变更走 Runtime API，不通过 ECS
   archetype 直接写节点字段。
@@ -123,7 +123,7 @@ app.ui(|ui| {
   应用可以注册系统或 observer 处理。
 - 一帧内事件的顺序、重复与消费规则必须可测；队列满时返回/记录类型化错误，不能丢事件
   而不报告。
-- 输入、焦点、动作是 I4 的工作；本文件只锁定「Core 不存闭包、跨层用语义事件」的方向。
+- 输入、焦点、动作是 0005 的工作；本文件只锁定「Core 不存闭包、跨层用语义事件」的方向。
 
 ## 5. 两层对外 API
 
@@ -154,7 +154,7 @@ dashboard_view(&mut ui, &mut bindings)   // 共享：只调用 builder / 设置�
   └─ mcu-sim host: RGB565 framebuffer + 模拟显示刷新
 ```
 
-host 只选择目标/表面和显示方式，不允许复制布局、样式或事件语义。I3/I5 的验收会以这条
+host 只选择目标/表面和显示方式，不允许复制布局、样式或事件语义。0004/0006 的验收会以这条
 约束为准。
 
 ## 6. 与 `no_std` / MCU 的关系
@@ -162,8 +162,8 @@ host 只选择目标/表面和显示方式，不允许复制布局、样式或�
 - 目前 Core/Render/Widgets 的 `no_std + alloc` 已在 `riscv32imac-unknown-none-elf` 编译通过
   （compile check，不是运行结果）。
 - Bevy 0.20.1 的 `bevy_app` / `bevy_ecs` 源码本身按 `no_std` 组织（可用 alloc），但这不等于
-  「完整 Bevy 集成可在目标上运行」。I3 先做 host；把 Bevy 层放到裸机是单独的、需要验证的
-  I5+ 事项。
+  「完整 Bevy 集成可在目标上运行」。0004 先做 host；把 Bevy 层放到裸机是单独的、需要验证的
+  0006+ 事项。
 - 无论 Bevy 是否上板，Core 的独立路径必须一直保持可编译：这是对「可裁剪」和「不依赖第二套
   ECS」的硬约束。
 - `bevy_embedded_ui` 的依赖需要避免 `bevy_ui`, `bevy_render`, `wgpu` 等默认特性；若桌面宿主
@@ -174,7 +174,7 @@ host 只选择目标/表面和显示方式，不允许复制布局、样式或�
 - 固定 **Bevy 0.20.1**，并在 `bevy_embedded_ui` 的 Cargo feature 中最小化依赖。
 - Bevy 升级是独立变更：先跑 core 的契约测试，再升级适配层；不允许在杂项改动里跟随
   `Cargo.lock` 漂移。
-- 不能将 `Schedule` 的隐式顺序当保证；I3 要把所需的顺序写成命名 SystemSet 并有测试验证。
+- 不能将 `Schedule` 的隐式顺序当保证；0004 要把所需的顺序写成命名 SystemSet 并有测试验证。
 - 未来的 GPU/桌面原生 Bevy 后端只能在「共享同一套 UI 语义」前提下引入；若会形成两条语义，
   必须先写决策记录。
 
@@ -182,8 +182,8 @@ host 只选择目标/表面和显示方式，不允许复制布局、样式或�
 
 - `bevy_embedded_ui` **尚未创建**；`Ui` 目前由宿主直接驱动（`Ui::sync`/`Ui::render`）。
 - 未决：`Entity` 与 `UiNodeRef` 的生命周期归属（删除策略）、非 Send Surface 的存放方式、
-  builder closure 的启动时机、绑定 API 的具体名称。这些在 I3 plan 里落成工作包和测试，不在
+  builder closure 的启动时机、绑定 API 的具体名称。这些在 0004 plan 里落成工作包和测试，不在
   架构规范里虚拟出 API。
 
 相关：[PRD](../PRD.md) · [六个契约](01-contracts.md) · [渲染/内存/文本](03-rendering-memory-text.md) ·
-[I3 plan](../plans/I3-bevy-integration.md)
+[0004 plan](../plans/0004-bevy-integration.md)

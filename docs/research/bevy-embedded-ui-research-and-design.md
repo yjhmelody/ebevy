@@ -420,7 +420,7 @@ trait Surface {
 }
 ```
 
-- **事务**：`begin` → 若干 `flush` → `end`；失败走 `abort`，不提交半帧。是否 `begin/end` 必选、以及返回值用 Result 的形式，可在 I0 定稿。
+- **事务**：`begin` → 若干 `flush` → `end`；失败走 `abort`，不提交半帧。是否 `begin/end` 必选、以及返回值用 Result 的形式，可在 0001 定稿。
 - **像素所有权**：`flush` 的借用只在调用期间有效（同步）。v0 明确是同步 flush。若以后要支持异步 DMA，需要 `submit() -> TransferId` + `poll()`/完成事件；在完成前，runtime 不得复用对应像素缓冲/区域（应双缓冲或等完成）。这是契约的保留扩展点——不要在 v0 做假异步，也不要让 DMA 提前释放/复用 buffer。
 - **持久性**：`persistence = Persistent` 时局部像素可复用；`Transient` 时任意 damage 都要全屏重画。`needs_redraw` 用于内容丢失（sleep、被裁剪、重建）。两者不能混为一谈。
 - **物理 vs 逻辑**：Surface 报告逻辑尺寸与 scale；runtime 负责把逻辑 rect 转成物理 rect，并做 clip。`PhysicalRect` 的边界由整数来保证。
@@ -445,7 +445,7 @@ examples/
 
 ### 5.6 对外 API 的初步方向
 
-目标是同时有「ECS 组件 API」与「友好声明式 API」，但先在 I3/I4 验证桥接与交互，不先写宏。
+目标是同时有「ECS 组件 API」与「友好声明式 API」，但先在 0004/0005 验证桥接与交互，不先写宏。
 
 - **Runtime 句柄 API**（无 Bevy 也能用）：`UiRuntime::new(limits)`、`ui.add_text(...)` 等返回 `UiNode` 句柄；更新/事件队列都是显式方法。Bevy 之外（`no_std` 应用）直接使用这一层。
 - **Bevy 声明式 API**：`app.add_plugins(EmbeddedUiPlugin::new(backend))`，用 builder 构造树：
@@ -474,12 +474,12 @@ examples/
 | D6 | 先不做通用响应式图；用 revision/变更门控绑定 | VUT binder 证明「按变化处理」可行；mirui 的通用图成本高 | Computed/Effect 有真实需求时再设计 |
 | D7 | Dirty 用固定上限 `RegionList<N>`；满了合并/升级全屏，不丢弃 | mirui 的 DIRTY_REGION_CAPACITY=8 经验 | 根据应用/面板测量调参；策略可配置 |
 | D8 | Surface flush 传 `PixelWindow`，不传整块 buffer | 避免 mirui 的 stride 手工切片错误；接口更易做 DMA 所有权 | 如果多个现有驱动只读全屏可加 helper，不改变语义 |
-| D9 | v0 文本只做单行 bitmap/ASCII 子集 | 文本是最大坑；先立契约与失败语义 | I4/I5 后评估 fontdue/textflow-rs，中文是单独里程碑 |
+| D9 | v0 文本只做单行 bitmap/ASCII 子集 | 文本是最大坑；先立契约与失败语义 | 0005/0006 后评估 fontdue/textflow-rs，中文是单独里程碑 |
 | D10 | 不做宏 DSL / VM / 主题 / 大规模 widget 库 | 先把 6 契约 + 垂直切片跑通 | 有真实用户与需求后 |
 
-**待确认的问题**（会影响 I0 之后的工作）：
+**待确认的问题**（会影响 0001 之后的工作）：
 
-1. 第一个实板是否就是 ESP32-S3？其分辨率/屏幕控制器/SPI DMA 约束（RGB565、行对齐、是否支持局部窗口写）会决定 Surface 的细节和 I5 的模拟参数。
+1. 第一个实板是否就是 ESP32-S3？其分辨率/屏幕控制器/SPI DMA 约束（RGB565、行对齐、是否支持局部窗口写）会决定 Surface 的细节和 0006 的模拟参数。
 2. 是否接受 v0 的 `no_std + alloc` 与 Taffy f32（D1/D2/D3）？如果要求「首版就必须 Q24.8 / 无堆」，计划与范围需要重估。
 3. 桌面第一版是否接受「软件光栅结果作为 Bevy 纹理显示 / 或先 headless 文件快照」作为预览，而不是直接用 `bevy_ui` 复刻？推荐前者，保证桌面与 MCU 的语义同源。
 4. 中文文本与输入法是否必须在第一阶段出现？如果不是，建议按 D9 推迟；如果是，需要单独立项（字体子集、字形缓存、整形、输入法、容量预算）。
@@ -505,19 +505,19 @@ examples/
 
 以下「退出条件」是可核验的验收标准，不是口号。每一轮都产出代码、测试与文档；未通过不进入下一轮的新能力。
 
-### I0 — 契约 + 可行性（先不追求好看）
+### 0001 — 契约 + 可行性（先不追求好看）
 
 - 写定 6 个契约的 ADR 与 crate 边界；建立 workspace 与 CI 的 `fmt` / `clippy` / `test` / `no_std` 检查。
 - `embedded_ui_core` 可在 `no_std + alloc` 下构建；Taffy 0.14 适配器可构建 row/column 树并输出矩形；riscv32imac（或选定目标）`cargo check` 通过。
 - **退出条件**：host 单测覆盖节点创建/删除代际、简单布局；core 的依赖图中不出现 Bevy / bevy_ui / wgpu / std（feature gated 除外）；没有用 unsafe 才能在 target 上编译的部分（如需要，写明安全前提）。
 
-### I1 — 无 Bevy 的 CPU 垂直切片
+### 0002 — 无 Bevy 的 CPU 垂直切片
 
 - `embedded_ui_render`：DrawCommand（矩形、边框、bitmap 文本）、clip、软件光栅器、RGB565/RGBA8888 目标；一个 host framebuffer surface。
 - `embedded_ui_widgets`：Container/Column、Text、Button（仅外观）三种基础 widget；Taffy 测量接入；单行 ASCII 位图字体。
 - **退出条件**：无窗口示例在 320×240 上输出确定性像素快照（PNG/PPM 之一）；有 golden/哈希测试；布局有单元测试；目标 target 仍能 check。没有 Bevy/wgpu 依赖进入 core 的编译。
 
-### I2 — 增量链路（本项目的核心价值证明）
+### 0003 — 增量链路（本项目的核心价值证明）
 
 - 绑定表、revision 门控；`Invalidation::{Layout, Paint}` 分流；旧/新几何 damage；`RegionList<N>` 合并与溢出策略；Surface 事务与 ack（含失败保留、`needs_redraw`、Transient 全屏）。
 - **退出条件**（必须自动化）：
@@ -529,18 +529,18 @@ examples/
   - 脏区上限溢出：不丢区域（合并或升级全屏），有计数可断言。
 - 这一步做完，才说明「嵌入式增量 UI」不是 PPT。
 
-### I3 — Bevy 接入与声明式 API
+### 0004 — Bevy 接入与声明式 API
 
 - `bevy_embedded_ui`：Plugin、资源、`SystemSet` 次序（input → bindings → layout → paint → present）、headless `bevy_app` 测试；Bevy Resource `Changed<T>` → binding 的最小适配。
 - 声明式 builder + 共享 view 定义；两个宿主（desktop preview、mcu-sim）读取同一份 view；不引入 `bevy_ui` 依赖进内部渲染。
 - **退出条件**：同一个 view 定义在两种 surface 上生成相同的布局与初始像素/或按相同规则产生 flush 计划；Bevy 示例能用 `App::update` 驱动；有 headless Bevy 测试；core 不依赖 bevy。
 
-### I4 — 输入、焦点、基础交互
+### 0005 — 输入、焦点、基础交互
 
 - 归一化输入事件队列（pointer/touch/key），命中测试只读缓存几何且先 `ensure_layout`；focus 管理器（tab 顺序、方向导航、焦点环）；Button 的 press/release、键盘激活、Slider 的值变化（可选）；action 队列。
 - **退出条件**：点击只在命中节点内触发；clip 外不命中；Tab/Shift-Tab 顺序可测试；焦点失效/节点删除后不悬空；事件不跨越未布局成功的几何派发。
 
-### I5 — 嵌入式加固与第一块板
+### 0006 — 嵌入式加固与第一块板
 
 - 显式 `UiLimits`（节点、深度、绑定、事件、脏区、draw command、文本字节/字形缓存）；全部超限走类型化错误；已有路径的分配/栈深/最大节点测试。
 - ESP32-S3 等价参数的 host 模拟（比如 240×240 RGB565、SPI 窗口写、有限的传输缓冲）与 flush 字节计数；riscv target 构建；真正上板是单独 gate（不能用 host 通过代替）。
@@ -554,7 +554,7 @@ examples/
 - GPU renderer / 桌面原生 Bevy 渲染后端（只有证明语义不分叉才引入）；
 - 可选的固定点后端、no-alloc 路径、更多 RTOS/屏幕驱动。
 
-> 对应此前 P0→P3：P0「layout/渲染解耦 + framebuffer」由 I0–I1 落地；P1「dirty/focus/text/widgets」由 I2–I4 证明核心部分；P2「声明式 API、主题、动画」中的声明式 API 提前到 I3（因为它是 Bevy 生态价值的一部分），主题/动画后置；P3 的其他显示/设备不在早期。
+> 对应此前 P0→P3：P0「layout/渲染解耦 + framebuffer」由 0001–0002 落地；P1「dirty/focus/text/widgets」由 0003–0005 证明核心部分；P2「声明式 API、主题、动画」中的声明式 API 提前到 0004（因为它是 Bevy 生态价值的一部分），主题/动画后置；P3 的其他显示/设备不在早期。
 
 ---
 
@@ -563,8 +563,8 @@ examples/
 1. **按这个「独立 UiTree + Bevy 应用层」的方向走，而不是把 widget 全部 ECS 化或 fork mirui。**（最关键）
 2. **接受 v0 的 `no_std + alloc` + Taffy 0.14/f32 组合**，不把「零分配 / Q24.8 全链路」作为第一版门槛。
 3. **桌面先走同源软件渲染（headless 快照/纹理呈现皆可），暂不以 `bevy_ui` 复刻桌面版**。
-4. **首个硬件目标确认为 ESP32-S3**（用于 I5 的模拟参数；不影响 I0–I4 的 host 推进）。
-5. **中文文本/IME 不进入 I0–I4**，单独作为文本里程碑评估。
+4. **首个硬件目标确认为 ESP32-S3**（用于 0006 的模拟参数；不影响 0001–0005 的 host 推进）。
+5. **中文文本/IME 不进入 0001–0005**，单独作为文本里程碑评估。
 
 ---
 
@@ -641,6 +641,6 @@ rg -n 'HeadlessUiTree|UiDrawCommand|vut_core::headless' ~/code/github/vut/src ~/
 
 1. **PRD**：定位、目标用户、MVP 边界、非目标、首个垂直切片验收（§0、§5.1、§8）。
 2. **Architecture**：所有权表 + 六个契约 + 数据流 + 帧时序（§5.3–§5.4），每份契约各自 ADR。
-3. **Roadmap**：I0–I5 的退出条件（§6、§8）与风险列表（§7）。
+3. **Roadmap**：0001–0006 的退出条件（§6、§8）与风险列表（§7）。
 
-需要先由你确认 §9 的 5 项。未确认前，不建议先写正式 crate 代码或大规模删改旧文档；但 I0 的调研结论已经足以推翻「以 `bevy_ui` / `bevy_render` 为 MCU 路径」和「引入第二套 ECS」这两个方向。
+需要先由你确认 §9 的 5 项。未确认前，不建议先写正式 crate 代码或大规模删改旧文档；但 0001 的调研结论已经足以推翻「以 `bevy_ui` / `bevy_render` 为 MCU 路径」和「引入第二套 ECS」这两个方向。

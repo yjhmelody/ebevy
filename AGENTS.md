@@ -34,7 +34,7 @@ changing architecture.
 
 ## Changes and evidence
 
-1. Read the affected code and tests first. State which milestone (`I0`–`I5`)
+1. Read the affected code and tests first. State which milestone (`0001`–`0006`)
    the change belongs to and what its exit condition is.
 2. Keep the smallest complete change. Add or update tests for behaviour and
    failure paths. If a milestone claim is not tested, mark it as not verified.
@@ -53,7 +53,7 @@ changing architecture.
 
 ## Current milestone state
 
-`I0`–`I2` have a vertical slice; `I3` (Bevy plugin/declarative API), `I4`
-(input/focus), and `I5` (embedding hardening/hardware) are not implemented.
+`0001`–`0003` have a vertical slice; `0004` (Bevy plugin/declarative API), `0005`
+(input/focus), and `0006` (embedding hardening/hardware) are not implemented.
 The accepted design report is the source for the six contracts and the full
 roadmap; this file only restates the constraints an agent must not break.
