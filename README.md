@@ -33,8 +33,9 @@ Accepted 2026-12-18 (details: [decision record 0001](docs/decisions/0001-v0-dire
 
 - [PRD](docs/PRD.md) — product positioning, users, v0 goals, functional/non-functional requirements, acceptance.
 - [Architecture](docs/architecture/README.md) — six contracts, ownership, Bevy boundary, rendering/memory/text rules.
-- [Plans](docs/plans/README.md) — dependency-ordered milestones 0001–0006, exit conditions and the post-v0 candidates.
+- [Plans](docs/plans/README.md) — dependency-ordered milestones 0001–0006, then the 0007–0019 post-v0 plans.
 - [vut / mirui research and design report](docs/research/bevy-embedded-ui-research-and-design.md) — the background evidence, trade-offs and source decisions.
+- [mirui capability parity matrix](docs/research/mirui-capability-parity.md) — the long-term capability target mapped to post-v0 plans 0008–0019.
 - [Decision record 0001](docs/decisions/0001-v0-direction.md) — the five decisions above, with their consequences.
 - [Decision record 0002](docs/decisions/0002-bevy-ui-boundary.md) — why `bevy_ui` is not the default cross-target backend; what Bevy pieces we reuse instead.
 

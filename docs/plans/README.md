@@ -66,16 +66,28 @@
 标为 `complete`。计划中的 `[ ]` 不代表任何承诺的实现时间；没有估算工期的任务列表不伪装
 成日期计划。
 
-## 后续候选与它们的依赖
+## Post-v0 与 mirui 能力对标
 
-| 候选 | 前置（至少） | 说明 |
-| --- | --- | --- |
-| T1 文本系统 | 0003 + 0005 | CJK、整形、字形缓存、文本容量、IME 输入是独立里程碑 |
-| W1 常用控件 | 0005 | Slider/Checkbox/Switch/ProgressBar/ScrollView，先证明交互与滚动 |
-| W2 高级控件 | W1 + T1 | TextInput/Dropdown/List/Table/Chart/Navigation 等 |
-| H1 Theme/Animation | 0005 | 主题 token、状态 layer、动画；必须遵守失效分级 |
-| A1 Accessibility | 0005 | AccessKit/语义树、焦点、辅助技术 |
-| P1 更多后端/预览 | 0006（Surface 稳定） | Web Canvas、wgpu、Linux framebuffer、桌面窗口预览 |
-| D1 诊断/性能工具 | 0003 之后可逐步 | 计数器、分配追踪、帧分析、preview 工具 |
+最终能力目标是对标 mirui 0.61.2。能力域矩阵与差距在
+[mirui 能力对标与差距清单](../research/mirui-capability-parity.md)；它把每个能力域映射到
+下面的 plan（或明确标为有意的架构差异/不做）。依赖总纲是
+[0007 · Post-v0 与 mirui 能力对标路线](0007-post-v0-candidates.md)。
 
-这些是候选，不是当前已经排期的承诺；开始前要有自己的 plan、退出条件和证据要求。
+| 编号 | 方向 | 前置 | 备注 |
+| --- | --- | --- | --- |
+| 0008 | [文本系统](0008-text-system.md) | 0003、0005 | 整形、CJK、换行、glyph cache、文本预算 |
+| 0009 | [渲染与媒体](0009-rendering-and-media.md) | 0003、0006 | AA/矢量/图片/裁剪/效果/资产与缓存 |
+| 0010 | [主题与国际化](0010-theme-and-i18n.md) | 0008、0009 | token/主题切换/状态层/locale |
+| 0011 | [控件库 I：基础控件与滚动](0011-widgets-and-layout.md) | 0005、0008、0009 | 布局补全、常用控件、滚动/列表基础 |
+| 0012 | [输入服务与文本编辑](0012-input-services-and-text-editing.md) | 0008、0011 | 手势/设备/IME/选区/剪贴板 |
+| 0013 | [导航、浮层与高级控件](0013-navigation-and-advanced-widgets.md) | 0011、0012 | TextInput/Dropdown/虚拟列表/Dialog/Navigation |
+| 0014 | [动画、数据与持久化](0014-animation-data-and-persistence.md) | 0005、0011 | 动画/弹簧/定时器/模型集合/持久化 |
+| 0015 | [无障碍](0015-accessibility.md) | 0011、0013 | 语义树/角色状态/焦点/AccessKit 投影 |
+| 0016 | [平台服务与后端](0016-platforms-and-backends.md) | 0006、0009、0012 | Desktop/Web/Linux/NuttX/移动端、DPI/lifecycle |
+| 0017 | [工具链、预览与性能](0017-tooling-preview-and-performance.md) | 0006、0009 | 预览/回放/perf/文档/宏评估 |
+| 0018 | [动态 UI 模块](0018-dynamic-ui-modules.md) | 0011、0013、0017 | 可选热重载；安全/预算要求最高 |
+| 0019 | [音频与 2.5D/媒体扩展](0019-audio-and-sprite-extensions.md) | 0009、0017 | 整数 PCM、帧动画、Sprite Stack |
+
+这些 plan 是 long-term parity 路线，尚未开始（planned）。没有日期/人力承诺；启动前要重读
+其前置的退出条件和 [STATUS](../STATUS.md)。能力覆盖不等同于已实现；所有计划的详细
+checklist、退出条件与不在范围都在各自文件中。
