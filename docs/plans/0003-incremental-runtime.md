@@ -103,6 +103,11 @@ binding/revision 路径，让应用状态变化可以声明式地进入同一套
     - 文本/字形缓存预算属于文本里程碑（0008），不在 v0。
   - 新增字段会破坏穷举式 struct literal；从 `UiLimits::default()` 出发、用
     `..UiLimits::default()` 覆盖部分字段的写法可跨字段新增保持源码兼容。
+  - **0004 更新（2026-12-18）**：0004 没有修改 `UiLimits` 字段；为 Bevy 适配层的语义
+    action 路径在 `Ui` 上新增了最小队列（`UiAction::Click`、每节点 `ActionId`、固定
+    `ACTION_QUEUE_CAPACITY = 16`、`ActionError::QueueFull`）。它不改现有绑定/事件预算
+    字段；0005 做输入/焦点时把容量并入 `UiLimits::max_events`。详见
+    [0004 plan](0004-bevy-integration.md) 与 [STATUS](../STATUS.md)。
 
 ## 退出条件
 
@@ -131,7 +136,7 @@ Host: macOS arm64, Rust 1.100.1；`just check` 使用仓库的 `.cache/cargo-hom
 - `cargo fmt --all -- --check` — 通过。
 - `cargo clippy --workspace --all-targets -- -D warnings` — 通过。
 - `cargo test --workspace` — 通过：core 16、render 8、widgets 集成测试 23（`incremental.rs` 16 +
-  `bindings.rs` 7）、4 个 README doctest（core 1、render 1、widgets 2）。
+  `bindings.rs` 7）、4 个 README doctest（core 1、render 1、widgets 2；0003 当时计数）。
 - `just check` — 通过：fmt-check、clippy、test、`no-std` 的 4 个
   `cargo check ... --target riscv32imac-unknown-none-elf`。
 

@@ -1,6 +1,14 @@
 [workspace]
 resolver = "3"
-members = ["crates/embedded_ui_core", "crates/embedded_ui_render", "crates/embedded_ui_widgets", "examples/dashboard"]
+members = [
+    "crates/embedded_ui_core",
+    "crates/embedded_ui_render",
+    "crates/embedded_ui_widgets",
+    "crates/bevy_embedded_ui",
+    "examples/shared-view",
+    "examples/dashboard",
+    "examples/mcu-sim",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,3 +22,7 @@ font8x8 = { version = "0.3.1", default-features = false, features = ["unicode"] 
 embedded_ui_core = { path = "crates/embedded_ui_core" }
 embedded_ui_render = { path = "crates/embedded_ui_render" }
 embedded_ui_widgets = { path = "crates/embedded_ui_widgets" }
+bevy_app = { version = "=0.20.1", default-features = false }
+bevy_ecs = { version = "=0.20.1", default-features = false }
+shared_view = { path = "examples/shared-view" }
+mcu_sim = { path = "examples/mcu-sim" }

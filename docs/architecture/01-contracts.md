@@ -101,9 +101,12 @@ Resource/Component，或独立 MCU 应用的本地值）；绑定表只描述依
 `BindingId`，`update_text`/`update_fill(binding, revision, value)` 先按 revision 门控，再按值
 相等门控，变化时走同一套 `set_text`/`set_fill` 路径；绑定不复制第二份属性存储。
 
-0004 再把绑定接到 Bevy：应用可以声明「这段文字跟随温度资源」，运行时只对变化源求值。
-Bevy 侧优先用 `Changed<Resource>` / `Changed<Component>` 或显式 dirty 位，不要求用户理解
-ECS 的 tick 细节。声明式 builder 可以在此之上提供 `.bind(...)` 糖。
+0004 已把绑定接到 Bevy（`bevy_embedded_ui`）：应用用 `AppUiExt::bind_text_resource` /
+`bind_fill_resource` / `bind_text_component` / `bind_fill_component` 声明「这段文字/填充跟随
+某个 Resource/Component」，adapter 按 source 类型注册泛型系统，用 `Res::is_changed()` 或
+`Changed<T>` 门控，只对变化源求值。ECS 的变化检测只是输入信号，值相等与布局/绘制失效仍由
+Runtime 的 0003 绑定判定；声明式 builder（`UiBuilder`）返回 `NodeId`/句柄，`app.ui(...)`
+是构建入口。
 
 ### 当前实现与缺口
 
@@ -111,11 +114,19 @@ ECS 的 tick 细节。声明式 builder 可以在此之上提供 `.bind(...)` �
   值相等门控、`BindingUpdate::{SameRevision, Unchanged, Applied}`、`remove_binding` 代际失效，
   以及容量上限 `UiLimits.max_bindings`（默认 64）。`remove_subtree` 会释放指向被删节点的绑定，
   `reparent` 保留绑定。测试见 [bindings.rs](../../crates/embedded_ui_widgets/tests/bindings.rs)。
-- Bevy 集成层未实现，因此目前没有 `Changed<T>` 适配器；见
-  [plans/0004](../plans/0004-bevy-integration.md)。
+- 已实现（0004，`bevy_embedded_ui::binding`）：`Changed<Resource>`（`Option<Res<T>>` +
+  `Res::is_changed()`）与 `Changed<Component>`（`Changed<T>` + `RemovedComponents<T>`）
+  适配。每种有绑定的 source 类型注册一个泛型系统，只处理该类型（component 再按 entity）的
+  绑定；不每帧扫描全部绑定。注册时应用当前值一次，之后 source 移除 → `SourceRemoved`、
+  目标节点被删 → `StaleBinding`、容量满 → `BindingError::Capacity`，均在 `UiStatus` 中
+  类型化记录/返回，不 panic。测试见
+  [bevy binding tests](../../crates/bevy_embedded_ui/tests/bindings.rs)。
 - 当前只绑定 text 与 fill；visibility/尺寸等属性未纳入，浮点 NaN 规则只对 fill（`Color`）与
   `&str` 相等有效，没有通用对象 revision 掩码。
 - 没有 Computed/派生缓存和异步资源等待；这些不属于 v0 承诺。
+- 语义 action 路径（0004）：`UiAction::Click(NodeId)` + 每节点不透明 `ActionId` + 固定容量
+  16 的队列；Bevy adapter 在 Actions 阶段 drain 成 `UiActionEvent`（observer）与
+  `UiActionMessage`（buffered）。输入/焦点/hit-test 与 `ValueChanged` 等仍在 0005。
 
 ---
 
@@ -355,8 +366,9 @@ trait Surface {
 
 **稳态帧（当前 v0）**：
 
-1. 宿主/应用修改状态（`Ui` 的 setter，或 0003 的 `update_text`/`update_fill` revision 绑定；
-   0004 再将 Bevy `Changed<T>` 接进来）；
+1. 宿主/应用修改状态（`Ui` 的 setter，0003 的 `update_text`/`update_fill` revision 绑定，
+   或 0004 的 Bevy `Changed<Resource>`/`Changed<Component>` 绑定适配；Bevy 的
+   `UiSet` 顺序见 [02](02-bevy-integration.md)）；
 2. `Ui::sync()`：若有 LayoutDirty → `compute_layout` → old/new bounds damage；再合并
    paint-dirty 节点；处理 `full_repaint`；
 3. `Ui::render(target, surface)`：检查 `needs_redraw`、persistence；`begin`；

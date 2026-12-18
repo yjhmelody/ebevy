@@ -1,6 +1,7 @@
 //! The v0 retained widget runtime: build tree, sync invalidations, paint
 //! damaged regions and present through a Surface.
 
+use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -14,6 +15,7 @@ use embedded_ui_render::{
     bitmap_text_size, rasterize,
 };
 
+use crate::action::{ACTION_QUEUE_CAPACITY, ActionError, ActionId, UiAction};
 use crate::binding::{
     BindingError, BindingId, BindingProperty, BindingStep, BindingTable, BindingUpdate,
 };
@@ -64,7 +66,9 @@ pub enum UiError {
     Layout(LayoutError),
     Surface(SurfaceError),
     Binding(BindingError),
+    Action(ActionError),
     RootAlreadySet,
+    RootNotSet,
     WrongWidget {
         node: NodeId,
         expected: &'static str,
@@ -78,7 +82,9 @@ impl fmt::Display for UiError {
             Self::Layout(error) => write!(f, "{error}"),
             Self::Surface(error) => write!(f, "{error}"),
             Self::Binding(error) => write!(f, "{error}"),
+            Self::Action(error) => write!(f, "{error}"),
             Self::RootAlreadySet => f.write_str("a root already exists"),
+            Self::RootNotSet => f.write_str("a root node is required before adding child nodes"),
             Self::WrongWidget { node, expected } => {
                 write!(f, "UI node {} is not a {expected}", node.index())
             }
@@ -112,6 +118,12 @@ impl From<BindingError> for UiError {
     }
 }
 
+impl From<ActionError> for UiError {
+    fn from(value: ActionError) -> Self {
+        Self::Action(value)
+    }
+}
+
 /// Outcome of one render attempt. `damage` is the exact plan that was painted
 /// (or attempted); it is useful for tests and diagnostics.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -120,6 +132,53 @@ pub struct RenderStats {
     pub damage: Vec<PhysicalRect>,
     pub flushed_regions: usize,
     pub flushed_bytes: usize,
+}
+
+/// The painted half of a present attempt, returned by [`Ui::begin_paint`].
+///
+/// When `damage` is non-empty, the Surface transaction was started with
+/// `Surface::begin` and the regions were painted into the `FrameBuffer`. The
+/// value **must** be passed to [`Ui::present_painted`] so the adapter can
+/// flush, end and acknowledge the transaction. Dropping a non-empty
+/// `PaintedFrame` abandons an open Surface transaction: the runtime cannot
+/// call `abort` without the surface. The Bevy adapter keeps it in a resource
+/// between its Paint and Present systems of the same frame.
+#[must_use = "a started surface transaction must be passed to Ui::present_painted"]
+pub struct PaintedFrame {
+    damage: Vec<PhysicalRect>,
+    layout_ran: bool,
+    started: bool,
+}
+
+impl PaintedFrame {
+    /// The damage regions that were painted (and must be flushed).
+    #[inline]
+    pub fn damage(&self) -> &[PhysicalRect] {
+        &self.damage
+    }
+
+    /// Whether a layout pass ran while preparing this frame.
+    #[inline]
+    pub fn layout_ran(&self) -> bool {
+        self.layout_ran
+    }
+
+    /// True when nothing was damaged: no Surface call was made and the frame
+    /// can be dropped without presenting.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.damage.is_empty()
+    }
+}
+
+impl fmt::Debug for PaintedFrame {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PaintedFrame")
+            .field("damage", &self.damage)
+            .field("layout_ran", &self.layout_ran)
+            .field("started", &self.started)
+            .finish()
+    }
 }
 
 /// A v0 retained UI runtime.
@@ -132,6 +191,8 @@ pub struct Ui {
     damage: DirtyRegions<8>,
     layout_runs: u64,
     bindings: BindingTable,
+    action_queue: VecDeque<UiAction>,
+    action_tags: Vec<(NodeId, ActionId)>,
 }
 
 impl Ui {
@@ -165,6 +226,8 @@ impl Ui {
             damage: DirtyRegions::new(),
             layout_runs: 0,
             bindings: BindingTable::new(limits.max_bindings),
+            action_queue: VecDeque::new(),
+            action_tags: Vec::new(),
         }
     }
 
@@ -404,10 +467,86 @@ impl Ui {
     pub fn remove_subtree(&mut self, node: NodeId) -> Result<(), UiError> {
         let removed = self.collect_subtree(node)?;
         self.tree.remove_subtree(node)?;
-        for id in removed {
-            self.bindings.remove_for_node(id);
+        for id in &removed {
+            self.bindings.remove_for_node(*id);
+        }
+        // Action tags and queued actions belong to nodes, not to the tree;
+        // release them with the subtree so a removed node can never be
+        // dispatched or matched later.
+        self.action_tags.retain(|(id, _)| !removed.contains(id));
+        self.action_queue
+            .retain(|action| !removed.contains(&action.node()));
+        Ok(())
+    }
+
+    /// Attach an opaque application action tag to a live node, replacing any
+    /// previous tag. The runtime stores only the number; it never stores a
+    /// closure.
+    ///
+    /// Removing the node (or its ancestor) also removes its tag. An unknown
+    /// node returns [`TreeError::UnknownNode`] and leaves the table untouched.
+    pub fn set_action(&mut self, node: NodeId, action: ActionId) -> Result<(), UiError> {
+        self.tree.node(node)?;
+        if let Some((_, tag)) = self.action_tags.iter_mut().find(|(id, _)| *id == node) {
+            *tag = action;
+        } else {
+            self.action_tags.push((node, action));
         }
         Ok(())
+    }
+
+    /// The action tag currently attached to `node`, if any.
+    ///
+    /// Tags of removed nodes are released with the subtree, so a stale node
+    /// can never return a tag.
+    pub fn action_for(&self, node: NodeId) -> Option<ActionId> {
+        self.action_tags
+            .iter()
+            .find(|(id, _)| *id == node)
+            .map(|(_, tag)| *tag)
+    }
+
+    /// Remove the action tag attached to `node` and return it.
+    pub fn clear_action(&mut self, node: NodeId) -> Option<ActionId> {
+        let index = self.action_tags.iter().position(|(id, _)| *id == node)?;
+        Some(self.action_tags.swap_remove(index).1)
+    }
+
+    /// Enqueue a semantic action for the host to drain.
+    ///
+    /// This is the 0004 emission entry point: 0005's input handling will call
+    /// it after hit testing, and a test or host may call it directly in the
+    /// meantime. The target node must be alive, otherwise the stale
+    /// [`UiAction`] is rejected with [`TreeError::UnknownNode`]. The queue is
+    /// bounded by [`ACTION_QUEUE_CAPACITY`]; a full queue returns
+    /// [`ActionError::QueueFull`] and does not enqueue the action.
+    pub fn enqueue_action(&mut self, action: UiAction) -> Result<(), UiError> {
+        self.tree.node(action.node())?;
+        if self.action_queue.len() >= ACTION_QUEUE_CAPACITY {
+            return Err(UiError::Action(ActionError::QueueFull {
+                capacity: ACTION_QUEUE_CAPACITY,
+            }));
+        }
+        self.action_queue.push_back(action);
+        Ok(())
+    }
+
+    /// Number of semantic actions waiting to be drained.
+    #[inline]
+    pub fn pending_action_count(&self) -> usize {
+        self.action_queue.len()
+    }
+
+    /// Inspect queued actions without draining them (oldest first).
+    pub fn pending_actions(&self) -> impl Iterator<Item = UiAction> + '_ {
+        self.action_queue.iter().copied()
+    }
+
+    /// Drain the semantic action queue in FIFO order. Duplicates are kept;
+    /// actions enqueued by a handler while draining stay queued for the next
+    /// drain.
+    pub fn take_actions(&mut self) -> Vec<UiAction> {
+        self.action_queue.drain(..).collect()
     }
 
     /// Move `node` (and its subtree) under `new_parent`, detaching it from its
@@ -709,15 +848,45 @@ impl Ui {
     /// sync invalidations, paint damaged regions, flush and only then
     /// acknowledge the damage.
     ///
+    /// This is the single-call form of [`Self::begin_paint`] followed by
+    /// [`Self::present_painted`].
+    ///
     /// Failure semantics: an error from `Surface::begin` returns
     /// `UiError::Surface` before any paint/flush/end and without calling
     /// `Surface::abort` (no transaction was started). An error from `flush` or
     /// `end` calls `abort`. In both cases the damage stays pending for retry.
-    pub fn render<S: Surface>(
+    pub fn render<S: Surface + ?Sized>(
         &mut self,
         target: &mut FrameBuffer,
         surface: &mut S,
     ) -> Result<RenderStats, UiError> {
+        let painted = self.begin_paint(target, surface)?;
+        self.present_painted(target, surface, painted)
+    }
+
+    /// First half of a present attempt: handle surface content loss and
+    /// persistence, sync invalidations into damage, begin the Surface
+    /// transaction and paint every pending damage region into `target`.
+    ///
+    /// A non-empty plan starts a Surface transaction (`Surface::begin`
+    /// succeeded) that **must** be completed by passing the returned
+    /// [`PaintedFrame`] to [`Self::present_painted`]. The Bevy adapter calls
+    /// this from its Paint stage and `present_painted` from its Present stage;
+    /// [`Self::render`] runs both in one call.
+    ///
+    /// Failure semantics are the same as [`Self::render`]: a layout failure or
+    /// a failed `begin` returns before any paint and leaves the damage pending.
+    /// A failed `begin` does not call `abort` because no transaction started.
+    ///
+    /// `PaintedFrame::layout_ran()` reports whether *this call* ran a layout
+    /// pass. If the caller already called [`Self::sync`] (the Bevy adapter's
+    /// Layout stage does), layout is no longer dirty here, so the flag is
+    /// false and the caller combines it with its own result.
+    pub fn begin_paint<S: Surface + ?Sized>(
+        &mut self,
+        target: &mut FrameBuffer,
+        surface: &mut S,
+    ) -> Result<PaintedFrame, UiError> {
         if surface.needs_redraw() {
             self.tree.request_full_repaint();
         }
@@ -731,21 +900,53 @@ impl Ui {
         }
 
         let damage: Vec<PhysicalRect> = self.damage.as_slice().to_vec();
-        let mut stats = RenderStats {
-            layout_ran,
-            damage: damage.clone(),
-            ..RenderStats::default()
-        };
         if damage.is_empty() {
-            return Ok(stats);
+            return Ok(PaintedFrame {
+                damage,
+                layout_ran,
+                started: false,
+            });
         }
 
         // A failed begin did not start a transaction, so there is nothing to
-        // abort; the damage stays pending for the next attempt.
+        // abort; the damage stays pending for the next attempt. Painting
+        // happens only after a successful begin.
         surface.begin()?;
         self.paint_damage(target);
+        Ok(PaintedFrame {
+            damage,
+            layout_ran,
+            started: true,
+        })
+    }
 
-        for region in damage {
+    /// Second half of a present attempt: flush the regions painted by
+    /// [`Self::begin_paint`], end the Surface transaction and acknowledge the
+    /// damage only when `end` succeeds.
+    ///
+    /// `flush` and `end` failures call `Surface::abort` and leave the damage
+    /// pending for retry. A frame whose damage list is empty performs no
+    /// Surface calls at all.
+    pub fn present_painted<S: Surface + ?Sized>(
+        &mut self,
+        target: &FrameBuffer,
+        surface: &mut S,
+        painted: PaintedFrame,
+    ) -> Result<RenderStats, UiError> {
+        let mut stats = RenderStats {
+            layout_ran: painted.layout_ran,
+            damage: painted.damage.clone(),
+            ..RenderStats::default()
+        };
+        if painted.damage.is_empty() {
+            return Ok(stats);
+        }
+        debug_assert!(
+            painted.started,
+            "a non-empty PaintedFrame must have started its Surface transaction"
+        );
+
+        for region in painted.damage {
             let Some(window) = target.window(region) else {
                 surface.abort();
                 return Err(UiError::Surface(SurfaceError::Failed(

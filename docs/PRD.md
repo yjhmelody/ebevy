@@ -5,7 +5,7 @@
 | 文档版本 | v0 基线（accepted） |
 | 日期 | 2026-12-18 |
 | 产品名 | **Bevy Embedded UI**（仓库代号 `ebevy`） |
-| 当前实现状态 | 0001–0003 完成（各自定义的切片）；0004–0006 尚未开始；详见 [STATUS](STATUS.md) |
+| 当前实现状态 | 0001–0004 完成（各自定义的切片）；0005–0006 尚未开始；详见 [STATUS](STATUS.md) |
 | 依据 | [vut / mirui 调研与设计报告](research/bevy-embedded-ui-research-and-design.md)、[决策记录 0001](decisions/0001-v0-direction.md) |
 
 本文定义**产品要解决的问题、目标用户、范围与验收语义**。技术契约见 [architecture](architecture/README.md)，
@@ -124,9 +124,10 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 6. flush/end 失败 → damage 保留，重试成功后才确认；
 7. content loss / transient surface → 触发全屏重绘。
 
-> 当前状态：0001–0003 完成，0003 的增量链路（失效分层、damage、Surface 事务重试、最小
-> revision 绑定、结构变化、v0 视口裁剪规则）已有实现与测试（见 [STATUS](STATUS.md)）；
-> 0004–0006 尚未开始。上面是 v0 的验收目标，不是此刻已全部完成的能力宣称。
+> 当前状态：0001–0004 完成，0003 的增量链路（失效分层、damage、Surface 事务重试、最小
+> revision 绑定、结构变化、v0 视口裁剪规则）与 0004 的 Bevy 集成/声明式 API（见
+> [STATUS](STATUS.md)）已有实现与测试；0005–0006 尚未开始。上面是 v0 的验收目标，不是
+> 此刻已全部完成的能力宣称。
 
 ---
 
@@ -199,17 +200,20 @@ Core 是产品的基础；Bevy 集成是可选入口，不是 Core 的运行时�
 1. **ECS 组件 API**：Bevy 开发者可以用 Entity/Component、系统、Observer、事件去控制 UI；UI 节点与 ECS 实体通过轻量句柄连接，UI 几何/失效/绘制状态仍由 Runtime 私有持有。
 2. **声明式 GUI API**：常规应用通过 builder 描述界面，不要求了解 ECS 的所有细节；它构建在 Runtime 之上，不另造一套世界。
 
-目标形状（尚未实现的 API 示意，不是当前可用代码）：
+0004 已落地的形状（普通 Rust builder；当前只有 Text/Button/Panel/Container 与
+Resource/Component 的 text/fill 绑定，Slider 等仍在后续计划）：
 
-```rust
-app.add_plugins(EmbeddedUiPlugin::new(display));
-app.ui(|ui| {
-    ui.column().padding(12).gap(8).children(|ui| {
-        ui.text("Device Status");
-        ui.button("Start").on_action(Action::Start);
-        ui.slider("Brightness").bind(&mut settings.brightness);
-    });
-});
+```rust,ignore
+app.add_plugins(EmbeddedUiPlugin::new(display)); // 或 deferred(info)+insert_ui_surface(!Send)
+let status = app.ui(|ui| {
+    ui.root(LayoutStyle::column().padding(Edges::all(12.0)).gap(8.0), |ui| {
+        ui.text("Device Status")?;
+        ui.button_with_action("Start", ActionId(1))?;
+        Ok(())
+    })
+})?;
+app.bind_text_resource::<Settings, _>(status, |s| s.status.clone())?;
+app.add_observer(|event: On<UiActionEvent>, mut clicks: ResMut<Clicks>| { /* ... */ });
 ```
 
 实现原则：
@@ -281,3 +285,4 @@ app.ui(|ui| {
 
 - 2026-12-18：初版。根据已接受的调研报告与决策记录 0001 建立产品边界、v0 目标、FR/NFR 与验收原则；与当前 0001–0002 实现、0003 进行中的状态保持一致。
 - 2026-12-18：0003 完成其清单（绑定/revision、v0 clip 规则、结构与溢出测试、`UiLimits` 归属决定），状态同步为 0001–0003 完成；未实现的预算与 clip 能力在 [STATUS](STATUS.md) 明确列出。
+- 2026-12-18：0004 完成其清单（Bevy 0.20.1 adapter、SystemSet 顺序、Changed 绑定、UiNodeRef 生命周期、UiBuilder/app.ui、action 路径、共享 view + desktop/mcu-sim 宿主与 parity 测试），状态同步为 0001–0004 完成；输入/focus 与预算/实板仍分别属于 0005/0006，详见 [STATUS](STATUS.md)。

@@ -13,8 +13,9 @@ changing architecture.
   `std`, Bevy, `bevy_ui`, `bevy_render`, `wgpu`, threads and OS services must
   not enter their dependency graphs. Use optional features for anything heavier.
 - Dependency direction: `embedded_ui_core` ← `embedded_ui_render` ←
-  `embedded_ui_widgets` ← `bevy_embedded_ui` (the last does not exist yet).
-  Core must keep working without Bevy.
+  `embedded_ui_widgets` ← `bevy_embedded_ui` (implemented in 0004; host-only std
+  crate). Core must keep working without Bevy; only `bevy_embedded_ui` may depend
+  on Bevy, and only on the minimal `bevy_app`/`bevy_ecs` crates pinning 0.20.1.
 - The retained UI tree, layout geometry, invalidation, damage, focus and
   binding state belong to the UI runtime. Do not turn every widget property
   into an ECS component; do not create another ECS.
@@ -53,9 +54,11 @@ changing architecture.
 
 ## Current milestone state
 
-`0001`–`0003` are complete for their defined slices (see `docs/STATUS.md` for the
+`0001`–`0004` are complete for their defined slices (see `docs/STATUS.md` for the
 exact boundary, unverified items and the recorded placement of the remaining
-budgets); `0004` (Bevy plugin/declarative API), `0005` (input/focus), and `0006`
-(embedding hardening/hardware) are not implemented. The accepted design report is
-the source for the six contracts and the full roadmap; this file only restates
-the constraints an agent must not break.
+budgets); `0005` (input/focus/interaction) and `0006` (embedding
+hardening/hardware) are not implemented. `bevy_embedded_ui` is a host-only std
+crate and 0004 did not run Bevy on an MCU; `UiSet::Input` is reserved and there is
+no pointer/key handling yet. The accepted design report is the source for the six
+contracts and the full roadmap; this file only restates the constraints an agent
+must not break.

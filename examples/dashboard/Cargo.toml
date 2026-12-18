@@ -1,12 +1,16 @@
 [package]
 name = "dashboard"
-description = "Shared ebevy dashboard view rendered to a headless software framebuffer."
+description = "Desktop headless-snapshot host for the shared ebevy dashboard view (RGB888 software renderer)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-embedded_ui_widgets = { workspace = true }
 embedded_ui_core = { workspace = true }
 embedded_ui_render = { workspace = true }
+embedded_ui_widgets = { workspace = true }
+shared_view = { workspace = true }
+
+[dev-dependencies]
+mcu_sim = { workspace = true }

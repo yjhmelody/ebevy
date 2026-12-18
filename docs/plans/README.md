@@ -35,7 +35,7 @@
 | 0001 | [契约 + 可行性](0001-contracts-and-feasibility.md) | **complete** | — | 0002 | workspace、决策、core `no_std + alloc`、Taffy 0.14 适配可编译/测试 |
 | 0002 | [CPU 垂直切片](0002-cpu-vertical-slice.md) | **complete** | 0001 | 0003 | 320×240 软件渲染、基本 widget、黄金哈希、layout/render/widget 测试 |
 | 0003 | [增量运行时](0003-incremental-runtime.md) | **complete** | 0002 | 0004、0005 | layout/paint 分离、damage、绑定/revision、Surface 重试语义完整 |
-| 0004 | [Bevy 集成 + 声明式 API](0004-bevy-integration.md) | **planned** | 0003 | 0005 | `bevy_embedded_ui` 插件/调度/句柄/builder；同一 view 的 host 预览 |
+| 0004 | [Bevy 集成 + 声明式 API](0004-bevy-integration.md) | **complete** | 0003 | 0005 | `bevy_embedded_ui` 插件/调度/句柄/builder；同一 view 的 host 预览 |
 | 0005 | [输入 / 焦点 / 交互](0005-input-focus.md) | **planned** | 0004 | 0006 | 事件队列、hit-test、focus、Button 交互、首个状态控件 |
 | 0006 | [嵌入式加固 + 首板](0006-embedding-hardening.md) | **planned** | 0005 | post-v0 | 总预算/容量错误、ESP32-S3 等价模拟、测量证据、实板 gate |
 | 0007 | [Post-v0 候选池](0007-post-v0-candidates.md) | not scheduled | 各自前置 | — | 文本系统、widget 库、主题/动画、无障碍、更多后端 |
@@ -49,7 +49,23 @@
 - [x] `UiLimits` 当前字段/默认值/错误已写入文档；事件→0005，树深/draw command→0006 的归属已记录
 
 证据与剩余风险见 [0003 实施清单](0003-incremental-runtime.md) 和 [STATUS](../STATUS.md)。
-0004 尚未创建 `bevy_embedded_ui` crate。
+
+## 0004 完成情况
+
+- [x] `bevy_embedded_ui`（Bevy 0.20.1，仅 `bevy_app` + `bevy_ecs`、无默认 feature）；
+  `just deps` 证明共享 crate/host 无 Bevy、adapter 无 `bevy_ui`/`bevy_render`/`bevy_winit`/`wgpu`
+- [x] `EmbeddedUiPlugin` + `UiRuntime`/`UiFrameBuffer`/非 Send `UiSurface`；命名 `UiSet` 顺序
+  `Input → Actions → User → Bind → Layout → Paint → Present → Ack` 有 headless `App::update()` 测试
+- [x] `Changed<Resource>` / `Changed<Component>` → 0003 revision 绑定；只求值变化源；值相等门控；
+  fill-only 不 layout；同值写入零 damage
+- [x] `UiNodeRef`/`UiHandle` 生命周期；stale 节点/绑定/动作是类型化错误；不 despawn、无隐藏全屏副作用
+- [x] 普通 Rust `UiBuilder` + `app.ui(...)`；语义 action 队列 → Bevy observer `Event` / buffered `Message`
+- [x] 共享 view（`examples/shared-view`）被 desktop 快照、240×240 RGB565 `mcu_sim` 和 headless Bevy
+  使用；`host_parity` 自动比较 bounds / damage / flush 计划 / RGB565 量化像素
+- [x] README/STATUS/architecture 02 更新；`just check`（含 no_std 与 deps）通过
+
+证据与未验证项见 [0004 实施清单](0004-bevy-integration.md) 和 [STATUS](../STATUS.md)。0005 尚未开始
+（输入/focus/完整交互；`UiSet::Input` 目前为空）。
 
 ## 每个 plan 的固定结构
 

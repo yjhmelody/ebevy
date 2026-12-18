@@ -1,119 +1,80 @@
+//! Desktop headless snapshot demo: the shared view, rendered to RGB888 PPM
+//! snapshots by the same software renderer the embedded path uses.
+
 use std::error::Error;
-use std::fs;
 use std::path::PathBuf;
 
-use embedded_ui_core::{AlignItems, Edges, JustifyContent, LayoutStyle, LogicalSize, NodeId};
-use embedded_ui_render::{FrameBuffer, PixelFormat};
-use embedded_ui_widgets::{Ui, UiError};
-
-struct Dashboard {
-    temperature: NodeId,
-    status: NodeId,
-}
-
-fn build_dashboard(ui: &mut Ui) -> Result<Dashboard, UiError> {
-    let root = ui.root(
-        LayoutStyle::column()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .padding(Edges::all(14.0))
-            .gap(8.0),
-    )?;
-
-    let _heading = ui.heading(root, "Device Status")?;
-    let _ = ui.muted(root, "Living room sensor  /  online");
-
-    let card = ui.panel(
-        root,
-        LayoutStyle::column()
-            .width_percent(100.0)
-            .padding(Edges::all(12.0))
-            .gap(4.0),
-    )?;
-    let caption = ui.muted(card, "TEMPERATURE")?;
-    let temperature = ui.text(card, "25.3 C")?;
-    let _ = caption;
-
-    let controls = ui.container(
-        root,
-        LayoutStyle::row()
-            .gap(8.0)
-            .align_items(AlignItems::Center)
-            .justify_content(JustifyContent::Start),
-    )?;
-    let _button = ui.button(controls, "Refresh")?;
-    let status = ui.muted(controls, "Updated just now")?;
-
-    Ok(Dashboard {
-        temperature,
-        status,
-    })
-}
-
-fn write_ppm(path: &PathBuf, target: &FrameBuffer) -> Result<(), Box<dyn Error>> {
-    let rgb = target.to_rgb888();
-    let header = format!("P6\n{} {}\n255\n", target.width(), target.height());
-    let mut out = Vec::with_capacity(header.len() + rgb.len());
-    out.extend_from_slice(header.as_bytes());
-    out.extend_from_slice(&rgb);
-    fs::write(path, out)?;
-    Ok(())
-}
+use dashboard::DesktopHost;
+use shared_view::{
+    DashboardState, INITIAL_STATUS, INITIAL_TEMPERATURE, UPDATED_CARD_FILL, UPDATED_STATUS,
+    UPDATED_TEMPERATURE,
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let width = 320;
-    let height = 240;
-
-    let mut ui = Ui::new(LogicalSize::new(f32::from(width), f32::from(height)));
-    let dashboard = build_dashboard(&mut ui)?;
-    let mut target = FrameBuffer::new(width, height, PixelFormat::Rgb888);
-
-    ui.sync()?;
-    ui.paint_damage(&mut target);
+    let width = 320.0_f32;
+    let height = 240.0_f32;
+    let mut host = DesktopHost::new(embedded_ui_core::LogicalSize::new(width, height))?;
+    host.apply(&DashboardState::INITIAL)?;
+    let initial = host.render()?;
     println!(
-        "initial: {} damage region(s), first layout={} ",
-        ui.damage().len(),
-        ui.layout_runs()
+        "initial: {} damage region(s), layout_ran={}, flushed_regions={}",
+        initial.damage.len(),
+        initial.layout_ran,
+        initial.flushed_regions
     );
 
     let out_dir = std::env::var_os("EBEVY_OUT_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("target/ebevy/dashboard"));
-    fs::create_dir_all(&out_dir)?;
     let initial_path = out_dir.join("dashboard-initial.ppm");
-    write_ppm(&initial_path, &target)?;
+    host.write_ppm(&initial_path)?;
 
-    // A value-only update. The text has the same cell count, so the measured
-    // size is unchanged; the next paint is driven only by the paint damage.
-    ui.acknowledge_damage();
-    ui.set_text(dashboard.temperature, "26.8 C")?;
-    let stats = {
-        let before = ui.layout_runs();
-        ui.sync()?;
-        ui.paint_damage(&mut target);
-        let after = ui.layout_runs();
-        (ui.damage().to_vec(), after - before)
+    // Same-size temperature text: paint-only local repaint.
+    let temp_state = DashboardState {
+        temperature: UPDATED_TEMPERATURE,
+        ..DashboardState::INITIAL
     };
+    host.apply(&temp_state)?;
+    let temperature = host.render()?;
     println!(
-        "temperature update: {} damage region(s), layouts ran: {}",
-        stats.0.len(),
-        stats.1
+        "temperature update (\"{INITIAL_TEMPERATURE}\" -> \"{UPDATED_TEMPERATURE}\"): {} damage region(s) {:?}, layout_ran={}",
+        temperature.damage.len(),
+        temperature.damage,
+        temperature.layout_ran
     );
     let updated_path = out_dir.join("dashboard-updated.ppm");
-    write_ppm(&updated_path, &target)?;
+    host.write_ppm(&updated_path)?;
 
-    // One more view: a status change with a different length exercises a
-    // measurement change and therefore a layout change.
-    ui.acknowledge_damage();
-    ui.set_text(dashboard.status, "Updated 1 s ago")?;
-    ui.sync()?;
-    ui.paint_damage(&mut target);
+    // Paint-only panel fill change.
+    let fill_state = DashboardState {
+        temperature: UPDATED_TEMPERATURE,
+        card_fill: UPDATED_CARD_FILL,
+        ..DashboardState::INITIAL
+    };
+    host.apply(&fill_state)?;
+    let fill = host.render()?;
     println!(
-        "status update: {} damage region(s), layout runs total: {}",
-        ui.damage().len(),
-        ui.layout_runs()
+        "fill update: {} damage region(s) {:?}, layout_ran={}",
+        fill.damage.len(),
+        fill.damage,
+        fill.layout_ran
     );
 
+    // Shorter status text: measured width changes → layout runs and damages
+    // the old and new bounds.
+    let status_state = DashboardState {
+        temperature: UPDATED_TEMPERATURE,
+        status: UPDATED_STATUS,
+        card_fill: UPDATED_CARD_FILL,
+    };
+    host.apply(&status_state)?;
+    let status = host.render()?;
+    println!(
+        "status update (\"{INITIAL_STATUS}\" -> \"{UPDATED_STATUS}\"): {} damage region(s), layout_ran={}, layout runs total={}",
+        status.damage.len(),
+        status.layout_ran,
+        host.ui().layout_runs()
+    );
     println!("wrote {}", initial_path.display());
     println!("wrote {}", updated_path.display());
     Ok(())

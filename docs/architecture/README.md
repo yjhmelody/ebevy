@@ -15,7 +15,7 @@
         Bevy Resource / Component / Observer / Schedule
                           │
                           ▼
-              bevy_embedded_ui（0004，尚未实现）
+              bevy_embedded_ui（0004，host-only）
          Plugin · Schedule · UiHandle 桥 · 输入/时间适配
                           │
                           ▼
@@ -52,10 +52,12 @@ embedded_ui_core ← embedded_ui_render ← embedded_ui_widgets ← bevy_embedde
 | `embedded_ui_core` | 已实现（0001–0003） | 代际 `NodeId` 保留树、`LayoutStyle`、Taffy 0.14 适配、`DirtyRegions<N>`、逻辑/物理几何 |
 | `embedded_ui_render` | 已实现（0002–0003） | `DrawCommand`、软件光栅器、`FrameBuffer`、像素格式、`Surface` 契约、`PixelWindow` |
 | `embedded_ui_widgets` | 已实现（0002–0003） | `Ui` 编排、Container/Text/Button、增量 damage、revision 绑定、结构 add/remove/reparent、`RenderStats`、`Theme` 占位 |
-| `bevy_embedded_ui` | **尚未创建**（0004） | Bevy 插件、Schedule 桥、句柄、输入/时间适配、声明式 API |
-| `examples/dashboard` | 已实现（0002） | host 软件渲染的 320×240 仪表盘，输出 PPM 与统计 |
+| `bevy_embedded_ui` | 已实现（0004，host-only） | Bevy 0.20.1 插件、Schedule 桥、`Changed<T>` 绑定、句柄、语义 action 路径、声明式 API 入口；输入/时间适配留给 0005 |
+| `examples/shared-view` | 已实现（0004） | host 无关的共享 dashboard view（仅 builder）；desktop / mcu-sim / headless Bevy 共用 |
+| `examples/dashboard` | 已实现（0002；0004 改为共享 view 的 desktop 快照宿主） | RGB888 headless snapshot，输出 PPM 与统计；`host_parity` 对比 mcu-sim |
+| `examples/mcu-sim` | 已实现（0004） | 240×240 RGB565 模拟屏宿主，输出 PPM + 原始 RGB565 |
 
-0003 已完成其清单；0004–0006 尚未实现。未验证项与后续上限归属写在 [STATUS](../STATUS.md)；
+0003、0004 已完成各自清单；0005–0006 尚未实现。未验证项与后续上限归属写在 [STATUS](../STATUS.md)；
 本目录描述的是**规范及其当前实现程度**，不把计划当现状。
 
 ## 2. 所有权边界
