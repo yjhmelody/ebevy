@@ -21,6 +21,24 @@ updated: "2026-12-18"
 
 ## 工作包
 
+### A0. 0.62 对照：响应式/模型层设计（先做；见 [architecture 04](../architecture/04-mirui-062-alignment.md) §3）
+
+- [ ] 先决定接口路线：可选的、有界的 `ebevy_reactive`/feature（Signal / Computed / Effect）
+      还是只用 Bevy `Changed<T>`/Observers + 显式 revision；写 ADR，并把未做能力标为缺口。
+      不能继续只把「是否需要 Computed」当开放问题带入控件实现。
+- [ ] 若实现：`Signal`（可观察值）、`Computed`（懒计算，依赖失效才重算）、`Effect`（依赖
+      变化后执行，drop/dispose 反注册，可绑定 widget 生命周期）；依赖追踪、环检测、求值顺序。
+- [ ] 模型/集合/事务：model registry、键控列表、子模型、增删/重排/替换；一帧多次写入合并，
+      失败不发布，派生值只在变化时通知。应用状态仍首选 Bevy Resource/Component，不成为第二 ECS。
+- [ ] 调度边界：响应式 flush 在输入/action 之后、`UiSet::Bind` 之前（或与 Bevy schedule 的
+      明确边界）；无变化零工作；不拥有线程/不读墙钟；读源与写 UI 的路径确定。
+- [ ] 容量与安全：signal/computed/effect/边/订阅数量上限与类型化错误；悬空 effect、节点
+      删除/重建、绑定失效后的清理；测试订阅不泄漏、不会因循环依赖挂死。
+- [ ] 与 0003 绑定表/0004 adapter 的关系：revision 表仍是 UI 属性最终门控；响应式层只通过
+      公开 `bind_*`/`update_*` 或 adapter 写入 UI，不能把依赖图当布局依赖图。
+- [ ] 若选择「不做」：在矩阵中写清能力缺口；仍要提供足够的状态/集合使用方式，不把 mirui
+      对齐写成已实现。
+
 ### A. 时间、动画与定时器
 
 - [ ] 明确时间输入：宿主显式传 `dt`/时间戳；不使用墙钟、不默认 60Hz 主循环；可暂停/恢复。
@@ -61,10 +79,22 @@ updated: "2026-12-18"
 - [ ] 每帧分配/队列/订阅上限与溢出测试；内存预算记录。
 - [ ] 文档：动画 API、数据模型边界、持久化格式/兼容策略。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+- [ ] `TemporalMix`（IIR 时间混合，α = mix/255）作为时间相关效果落位：与 0009 的离屏/
+      纹理输出、0003 damage 协同；只在值变化时工作，容量/错误明确。
+- [ ] `Effect`/`Computed` 与 0017 preview/回放、0018 动态模块、持久化字段的关系：哪些
+      状态可持久化，哪些必须重建；不把运行时句柄/回调序列化。
+- [ ] 动画/状态与 0016 的 suspend/resume、resize、content loss 的生命周期交互：暂停/恢复、
+      重播/取消、旧/新 damage 的规则。
+
 ## 退出条件
 
 - [ ] 一个受支持的动画/定时器/绑定/持久化基础集有可运行示例与测试。
 - [ ] 动画只影响 Paint 的场景不触发布局；影响布局的场景有 damage/预算测试。
+- [ ] 响应式/模型层的 ADR 有结论：实现的最小契约（Signal/Computed/Effect/事务/集合）或
+      明确不做的能力缺口，并有容量/清理测试；
 - [ ] 模型/集合/事务的语义、失败与释放路径清晰；不存在无界订阅或无法取消的 timer。
 - [ ] 持久化有 host 实现、版本/失败语义与 roundtrip 测试；不默认引入 std 到 core。
 - [ ] 目标 target 编译通过；`just check` 通过；STATUS/plan 更新。

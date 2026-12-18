@@ -60,6 +60,21 @@ updated: "2026-12-18"
 - [ ] API 文档生成/链接检查/文档测试；release 说明与兼容性策略。
 - [ ] 测试/预览/性能工具的 README 与示例。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+- [ ] `preview` metadata + optional static registry（对应 `#[preview]`/`preview-registry`）：
+      预览 entry 名、输入脚本、截图/断言、主题/locale/尺寸；feature 关闭时零依赖、零注册。
+- [ ] 预览 harness 支持多 view/多状态/多主题/多 locale、240×240/320×240、RGB888/RGB565；
+      事件脚本回放（复用 0012）、golden 输出与差异报告；与 0006 的 ESP32-S3 模拟、0017
+      CI 共享入口。
+- [ ] `core::perf` 等价能力：bounded span recording、perf report、可选 trace 导出；未启用时
+      零成本/无 std 依赖；与 0006/0017 的预算表一致。
+- [ ] 与 0018 共享 schema：preview metadata 引用 schema descriptor，但 core 不依赖
+      preview/schema；预览 registry 不进入默认 feature。
+- [ ] 文档/示例：preview 如何写、如何跑、如何更新 golden；未实现的 metadata/registry 标
+      未验证（不能只在 plan 里写“preview”）。
+
 ## 退出条件
 
 - [ ] 一条可重复命令可以在 host 上构建 view、跑输入脚本、比对 golden、输出布局/damage/flush
@@ -68,6 +83,8 @@ updated: "2026-12-18"
 - [ ] 性能/内存计数与预算报告可用；有至少一组 host/target 证据（或明确未测量）。
 - [ ] 一个从零到运行、到目标编译的完整教程与模板经过检查。
 - [ ] 是否引入宏 DSL 有明确的评估结论（可以是「不做，builder 足够」），并记录理由。
+- [ ] preview metadata/optional registry 有最小实现与示例，feature 关闭时默认构建不含它；
+- [ ] 0.62 的 preview/perf/schema 关联能力有清单，未做的明确未验证。
 - [ ] `just check` 通过；STATUS/plan 更新。
 
 ## 验证命令（目标）

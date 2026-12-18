@@ -177,6 +177,10 @@ API 没有明确落点；`schema` 的 widget/style/event/property 描述只在 0
 - 我们文档内部仍有过期状态：parity matrix 写「0003 进行中」，0007 写「当前主线仍是
   0003 in_progress」。实际 0001–0005 已完成、0006 未开始，应同步。
 
+推荐方向与候选契约已经整理到
+[architecture 04 · mirui 0.62 对齐](../architecture/04-mirui-062-alignment.md)（Proposed）。下面的
+落位表是文档改造的索引；逐条 checklist 的补遗见各 plan 的 "0.62 对照补遗" 小节。
+
 ## 4. 建议落位（先不新增 plan 编号）
 
 | 现有 plan | 需要补的架构/能力项 | 说明 |

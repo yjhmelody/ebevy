@@ -57,14 +57,33 @@ updated: "2026-12-18"
 - [ ] 截图 golden（主题可用最小占位）；公共 API README/示例。
 - [ ] 明确控件与 mirui 的差异、未覆盖的控件与理由。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+- [ ] `PageView`、`NavigationStack`/`NavigationPath`、`TabBar`/`TabContent`、`PageDirection`/
+      `PageTransition` 的页面模型与转场 hooks 与 0.62 对齐（转场动画本体在 0014）。
+- [ ] `TextDocument`/`TextEditing`/`TextSelection`/`TextInput`/`Placeholder` 的组合：文档与
+      编辑语义来自 0012，本 plan 负责控件呈现/布局/主题/焦点；与 `ui::selection`/
+      `ui::clipboard` 共用，不重复实现。
+- [ ] 0.62 的 `Text`/`ParagraphStyle`/`TextWrap`/`TextOverflow`/`TextAlign` 由 0008 提供；
+      本 plan 的高级控件不绕开 0008 自行排版。
+- [ ] **基线校正**：0.62 docs.rs `ui::widgets` re-export 没有独立的 Dropdown/ContextMenu/
+      Dialog/Toast/Tooltip/Table/TreeView/Chart 类型（详见 [0.62 架构评估](../research/mirui-0.62-architecture-gap-analysis.md)）。
+      这些仍可做，但必须标为「本项目额外扩展」并单独定义退出条件；不要把扩展控件写成
+      mirui 0.62 parity 的必需项。
+- [ ] 若 0013 开始时 0011 的 `View`/`Style`/`Dirty` 契约尚未完成，先只做能复用该契约的
+      最小导航/高级控件；不先冻结一套和 View 模型冲突的 API。
+
 ## 退出条件
 
 - [ ] 导航栈/页面和浮层（含焦点陷阱/退出恢复）有稳定实现与测试。
-- [ ] TextInput、Dropdown、虚拟 ListView、Dialog、TabView 至少完成基础版；Table/Chart 可后续但
-      不阻塞「基础高级控件」退出。
+- [ ] TextInput、PageView/NavigationStack、TabBar/TabContent、虚拟 ListView 至少完成基础版；
+      Dropdown/Dialog/Table/Chart 属本项目额外扩展，范围由本 plan 决定、不冒充 0.62 基线。
 - [ ] 虚拟化/浮层变化不导致整屏重绘（有 damage 断言）；卸载时无残留焦点/定时器/IME/资源。
 - [ ] 真实组合示例可在 host 运行并用同一 API 在目标 target 编译；`just check` 通过。
 - [ ] 未实现控件/属性在文档中列出；本计划不宣称「完整 mirui 控件库」。
+- [ ] 页面/导航/文本编辑控件的接口与 0011 的 View/Style、0012 的 TextDocument/Selection 一致；
+      0.62 控件对照表已更新。
 
 ## 验证命令（目标）
 

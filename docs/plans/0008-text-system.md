@@ -59,9 +59,26 @@ mirui 的 TextFlow/字体栈能力，但不照搬它的实现；不使用 `bevy_
       明确未测）。
 - [ ] 不因文本更新导致无关区域的 layout；与 0003 的测试矩阵保持通过。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+- [ ] 文本引擎对象/接口覆盖：`TextFlow`（整形/换行的主要对象）、`TextLayout`（行/run/glyph/
+      caret stop）、`TextPath` 与路径文本、`ShapeRequest`/`ShapeError`、`Typeface`/`GlyphSource`、
+      `StaticGlyphRun`（渲染器可直接消费）、`TextGeometry`/`TextGeometryRead`、caret/selection
+      geometry。名字可按实现调整，上述能力域必须有明确归属。
+- [ ] 文本样式语义：`ParagraphStyle`、`TextWrap`、`TextOverflow`、`TextAlign`、`TextVerticalAlign`、
+      `ShapingPolicy`、`FontFeatures`、`LanguageTag`；不能只提供「测量宽高」。
+- [ ] 字体身份与回退：`FontId`/`GlyphId`/`FontMetrics`/`Typeface`、字体栈/语言 fallback、
+      字形数量和特征容量上限；缺字/字体加载失败可定位到原因。
+- [ ] `TextGeometry`/`TextLayout` 是控件测量与渲染共享的只读结果；发布/失效走 0003 的失效
+      规则，不得每次 paint 重新整形或隐式全量重排。
+- [ ] 路径文本与 caret/selection 几何的失败语义与容量限制；复杂路径文本可排后，但接口
+      和未实现项要在 0008 的对照表中列出。
+
 ## 退出条件
 
 - [ ] 文本系统有稳定契约；`Text` 的测量、布局、字形输出使用同一套引擎。
+- [ ] 0.62 对照中的 `TextFlow`/`TextLayout`/`TextPath`/`StaticGlyphRun`/`TextGeometry`/caret 几何等接口有公开契约与测试，未实现/不做的项列明。
 - [ ] 支持拉丁 + 至少一个 CJK 字符集（可配置字体），支持换行/省略号/对齐中的核心集合；
       shaping/BiDi 的已知限制写入文档。
 - [ ] 字形缓存与文本布局有明确容量、超限错误/回退、以及自动测试；无界增长不存在。

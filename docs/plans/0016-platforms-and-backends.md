@@ -22,6 +22,22 @@ Linux framebuffer/DRM、NuttX、Android/iOS（按优先级）、GPU 后端，以
 
 ## 工作包
 
+### A0. App / Host / Config / Lifecycle（见 [architecture 04](../architecture/04-mirui-062-alignment.md) §4）
+
+- [ ] 明确 **Bevy `App`/Plugin/Schedule 是规范 host 应用层**；`EmbeddedUiPlugin` + `UiSet` +
+      `UiLimits`/配置入口是 Bevy 侧配置，不另造平行 App/ECS。
+- [ ] 非 Bevy/裸机宿主的 `UiHost`/`UiRunner` 最小契约（语义即可）：宿主提供时间 `dt`、原始
+      输入、Surface；按顺序驱动 sync/input/layout/paint/present；Runtime 不读墙钟、不阻塞、
+      不拥有线程。提供 `ManualRunner`/示例或明确未验证。
+- [ ] 统一配置入口：`UiConfig`/`EmbeddedUiConfig`（或扩展 `UiLimits`）覆盖容量、feature、
+      surface info、perf/log 选项；0006 的 `UiLimits` 与后续 View、响应式、offscreen、glyph
+      cache 预算都在这里登记，避免 0006 和 0016 两套配置。
+- [ ] Plugin/feature 归属清单：time、perf、input feedback、audio、preview 哪些是 Bevy plugin、
+      哪些是共享 feature；Bevy 类型不进 core，关闭 feature 不增加依赖。
+- [ ] 生命周期：Suspended/Resumed、失焦、content loss、resize/rotation/safe area；定义
+      timer/动画/输入队列/capture/hover/pressed/focus 的暂停/清理/重建规则与 `needs_redraw`；
+      每项有测试或明确未验证。
+
 ### A. 后端契约与 GPU 路径
 
 - [ ] 明确 `Renderer`/`Surface`/`Presenter` 在后端之间的边界：Core 只发 DrawCommand/damage/
@@ -35,6 +51,11 @@ Linux framebuffer/DRM、NuttX、Android/iOS（按优先级）、GPU 后端，以
       每种都要真实平台测试或明确未验证。
 - [ ] 后端能力查询/降级：不支持的能力（例如透明层/圆角）回退策略；不支持时返回错误而非错误像素。
 - [ ] 可选混合后端路由（例如 DMA2D/GPU blit）只有在不破坏局部刷新/像素所有权前提下才做。
+- [ ] `Surface` 平台能力契约（0.62 对照）：`DisplayInfo`、`SafeAreaInsets`、`SurfaceSizeControl`/
+      `SurfaceSizeHost`/`SurfaceSizeState`、`FramebufferAccess`、`BackbufferPersistence`、`RedrawStrategy`；
+      决定保持 display-only Surface + host adapter（推荐）还是统一平台 trait。
+- [ ] 若保持 display-only：用一个显式的 `PlatformBackend`/host 契约覆盖 display + input +
+      size/safe-area 的等价能力，避免 0.62 能力在名字上对齐、语义上缺失。
 
 ### B. 平台服务
 
@@ -63,6 +84,8 @@ Linux framebuffer/DRM、NuttX、Android/iOS（按优先级）、GPU 后端，以
 - [ ] 平台服务（DPI/safe area/lifecycle/输入/IME/剪贴板）覆盖目标并有错误/重建测试。
 - [ ] 每个新后端是可选 feature，Core 无新增默认 std/GPU 依赖；`just check` 多目标通过。
 - [ ] 迁移文档/feature 和二进制大小等证据；没有把单板结果外推到所有设备。
+- [ ] App/host/config/lifecycle 的最小契约有实现或明确未验证；`UiLimits`/配置入口与 0006 统一；
+- [ ] Surface 平台能力与 0.62 对照逐项列出；display-only 的拆分由 host/平台契约补齐输入与尺寸能力。
 
 ## 验证命令（目标）
 

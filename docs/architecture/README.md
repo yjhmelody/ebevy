@@ -7,6 +7,7 @@
 - [01 · 六个核心契约](01-contracts.md) — Widget Tree、Binding、Layout、Dirty Tracking、Renderer、Surface
 - [02 · Bevy 集成边界](02-bevy-integration.md) — Bevy 管什么、Runtime 管什么、插件/调度/句柄
 - [03 · 渲染、内存、文本与平台](03-rendering-memory-text.md) — 软件渲染、预算、文本、Surface 与验证边界
+- [04 · mirui 0.62 对齐：UI 对象模型、Renderer、状态与宿主契约](04-mirui-062-alignment.md) — **Proposed**：View/Style/Dirty、Renderer/Surface、响应式、App 层的推荐方向
 
 ## 1. 分层与依赖
 
@@ -132,8 +133,9 @@ widget Component，不要把 Surface 塞进 widget 树，不要把 Signal 图当
 ## 7. 对照 mirui 0.62 的未落位架构（2026-12-18）
 
 本轮对照 [mirui 0.62 架构差距评估](../research/mirui-0.62-architecture-gap-analysis.md) 后，
-以下契约还没有在架构文档或对应 plan 中定稿；它们不影响已完成的 0001–0005，但会影响
-0009/0011/0014/0016 的接口，开工前需要决策记录：
+推荐方向写在 [04 · mirui 0.62 对齐](04-mirui-062-alignment.md)（**Proposed**；待评审/决策记录）。
+以下契约还没有在已实现代码或对应 plan 的退出条件中定稿；它们不影响已完成的 0001–0005，但
+会影响 0009/0011/0014/0016 的接口，开工前需要决策记录：
 
 - UI 对象模型：`View`/`ViewRegistry`、`Style`/`StyleSheet`、每实体 `Dirty`/`state`/`property`
   ——目前是闭合 `Widget` enum + `Ui` 方法；

@@ -59,6 +59,24 @@ mirui 的触摸/手势/焦点/文本编辑/剪贴板能力；输入归一化仍�
 - [ ] 敏感数据：剪贴板/IME 内容的生命周期与不必要拷贝；不在日志里泄漏文本。
 - [ ] 平台接口文档与支持矩阵（host sim 先；实板后）。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+- [ ] `input::feedback`：光标/旋钮/手势等可视化反馈 overlay 的契约；只能作为可选/可关闭
+      的 Paint 层，不改变输入语义、命中优先级或焦点；无反馈时零工作；与 0005 的 hover/
+      capture、0011 的 effects 统一。参考 0.62 `input::feedback`（光标 + rotary 反馈）。
+- [ ] `ui::clipboard` 与 `ui::selection` 边界：组件选择快照（selection）、选择命令、自定义可
+      选中组件；剪贴板请求/结果/确认/失败/重试的异步状态机与容量；复制内容只由宿主确认
+      后生效；敏感数据不落日志。
+- [ ] `ui::text_input` session：应用提供输入方法/IME 会话的边界；`TextDocument`（有界 UTF-8
+      文档）、`TextEditing`/`TextSelection`、Placeholder 与 0013 的 TextInput/TextArea 共用；
+      不允许 0012/0013 各写一套光标/选区/文档模型。
+- [ ] `TextDocument` 编辑操作（插入/删除/替换/撤销分层可选）与 0008 的 UTF-8/字形索引边界、
+      `TextLayout`/`TextGeometry` 的映射；失败/超限保留旧文档并返回类型化错误。
+- [ ] 焦点/状态细节：`InteractionState`/`UserState` 的读/写语义、roving tabindex、键盘命令
+      路由；手势 arena 与滚动/拖拽冲突。未实现的 0.62 输入能力（encoder/gamepad/多指等）
+      在对照表明确标注。
+
 ## 退出条件
 
 - [ ] 0005 的最小输入扩展为完整的设备/手势/焦点/键盘事件体系，并有回放测试。
@@ -66,6 +84,9 @@ mirui 的触摸/手势/焦点/文本编辑/剪贴板能力；输入归一化仍�
 - [ ] 事件/手势队列有上限、失败路径可观察；不会因队列溢出丢掉配对的 down/up。
 - [ ] 平台适配器与 core 边界明确；core 不依赖 Bevy/OS/窗口库。
 - [ ] 在目标 target 可编译；`just check` 通过；STATUS/plan 更新。
+- [ ] `input::feedback`、`ui::selection`/`ui::clipboard`、text-input session 有独立契约与
+      测试，或明确不实现并记入能力缺口；
+- [ ] `TextDocument`/`TextEditing` 与 0013 的 TextInput 共用同一套数据/选区/光标模型。
 
 ## 验证命令（目标）
 

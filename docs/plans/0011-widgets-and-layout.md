@@ -21,6 +21,27 @@ updated: "2026-12-18"
 
 ## 工作包
 
+### A0. 对象模型与扩展前置（先于新控件；见 [architecture 04](../architecture/04-mirui-062-alignment.md) §1）
+
+- [ ] 定稿 `View` 描述 / `ViewRegistry` / `ViewInvalidation`：measure、paint、input/action、
+      attach/detach/reparent/remove 之类生命周期钩子；内置与自定义 View 走同一分发。
+- [ ] 决定 `Widget` 数据与 View 行为的表示：内置强类型 payload 可保留；自定义数据必须由
+      Runtime 拥有、不进入 ECS archetype、不存每实例闭包（采用枚举扩展、类型擦除槽还是
+      registry 存储，由 ADR 决定）。
+- [ ] 至少一个**不修改 `Ui` 源码**的自定义 View 作出 measure/paint/input 的完整例子与测试；
+      应用回调仍走 action/observer。
+- [ ] `Style` 与 `LayoutStyle` 的分工：布局/视觉/主题解析/状态层（用 0010 的 token）解耦；
+      widget payload 只保留语义字段。旧 `Theme` 固定结构标为 v0 占位。
+- [ ] 每实体 `Dirty`/失效语义：layout/paint/transform（或等价）分类；父节点 paint 失效
+      **默认不级联后代**，整树刷新用显式 `mark_subtree_dirty`；transform 的 old/new 几何与
+      后代跟随规则写成测试。
+- [ ] `state`/`property`：公开受控写入 API（暂名 `WidgetMut`/`Prop`）与失效范围；
+      `InteractionState`（hover/pressed/disabled/focus）与 `UserState` 分离；控件不各自造
+      冲突的状态/写入机制。
+- [ ] `LayoutDependency`/layout geometry 查询：容器尺寸变化触发依赖项失效；继续由 Taffy 计算，
+      不引入第二布局引擎；容量上限与错误类型明确。
+- [ ] Builder 扩展：无宏也能注册/配置自定义 View、样式与状态；不要求 0017 的宏评估先完成。
+
 ### A. 布局补全
 
 - [ ] 增加 absolute 定位/inset、Stack/overlay 语义、wrap、min/max、aspect ratio、align-self/
@@ -59,6 +80,25 @@ updated: "2026-12-18"
 - [ ] `no_std + alloc` 目标编译；新增控件在 core/renderer 中不引入 Bevy/std。
 - [ ] 记录 widget 代码体积/内存/每帧成本（host/target 分开），没有测量不写数字。
 
+
+### E. 0.62 对照与 widget 目录补遗（2026-12-18）
+
+- [ ] 0.62 `ui::widgets` 中尚未落位的实际条目：`Canvas`/`CanvasOp`、`Icon`、`DropShadow`/
+      `DropGlow`、`BackgroundBlur`、`TemporalMix`、`FollowBounds`、`MirrorOf`、
+      `WidgetTransform`/`WidgetTransform3D`，以及 `ui::offscreen`/`outputs`/`paint_phase`/
+      `render_system` 的 UI 侧契约（与 0009 分工）。
+- [ ] 各条目的归属：`Canvas` 是自定义 2D 绘制控件；`Icon` 走 0009 图标资源；`DropShadow`/
+      `BackgroundBlur` 走 0009 效果与 Renderer 能力；`TemporalMix` 走 0014 时间/状态；
+      `FollowBounds` 是布局跟随（不占 flex 空间）；`MirrorOf` 走离屏/纹理；`WidgetTransform`/3D
+      走 0009 变换契约。每项标明软件/目标支持范围、fallback 与预算。
+- [ ] **基线校正**：0.62 docs.rs `ui::widgets` re-export 中没有独立的 Toggle/RadioGroup/
+      Dropdown/ContextMenu/Dialog/Toast/Tooltip/Table/TreeView/Chart 类型；这些若仍在 0013
+      计划中，必须标为「本项目额外扩展」，不能写成 mirui 基线。实际存在的 0.62 widget
+      （如 Canvas/DropShadow/BackgroundBlur 等）不得因旧清单漏掉。
+- [ ] 控件状态/交互/样式统一复用 `View` + `state` + 0010 的 `Style`；不在每个控件中
+      再造状态机或样式系统。
+- [ ] 更新控件对照表：0.62 实际有/我们已计划/我们额外计划/明确不做四列，退出时逐项核对。
+
 ## 退出条件
 
 - [ ] 上述布局能力与基础控件有实现、可运行示例、测试和 public API 文档。
@@ -68,6 +108,9 @@ updated: "2026-12-18"
 - [ ] 控件可扩展性有验证（至少一个自定义 widget 不修改内核代码）。
 - [ ] 目标 target 编译通过；`just check` 通过；STATUS/plan/README 更新。
 - [ ] 未实现的高级控件/虚拟化/主题细节明确列为 0013/0010/0014 的范围。
+- [ ] 仅通过公开扩展 API 增加的自定义 View 可完成 measure/paint/input；
+- [ ] `View`/`Style`/`Dirty`/state 的契约与 0010 的样式层一致，并且 0.62 widget 对照表已更新；
+- [ ] 离屏/transform/effect 类条目的归属/支持范围明确，未做的列出。
 
 ## 验证命令（目标）
 

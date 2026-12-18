@@ -59,6 +59,29 @@ updated: "2026-12-18"
 - [ ] `no_std + alloc` 构建通过；核心依赖没有 `std`/GPU 栈；资源 crate 的 feature 默认关闭重功能。
 - [ ] 各 crate README/示例与预算、对齐、已知限制；不把 GPU 后端的工作混进来。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+**前置契约（开工前，见 [architecture 04](../architecture/04-mirui-062-alignment.md) §2）**
+
+- [ ] 写 Renderer/Surface 边界决策：`Renderer` 接收一帧 draw 请求 + damage/clip/transform
+      描述 + target，产出目标更新/统计；`Surface` 保持显示事务（begin/flush/end/abort）；
+      `Ui::render`/`FrameBuffer` 在软件路径中的角色；不把输入或 GPU 状态硬塞进 core `Surface`。
+- [ ] 最小 `Renderer` 实现（软件后端先在现有 raster 之上封装）与可替换 renderer 入口；
+      GPU/Web 后端共享 damage/clip 语义，不依赖 `bevy_ui_render`。
+- [ ] backend capability + `RenderRoute`/fallback region：不支持的能力（圆角/混合/3D 变换等）
+      要么软件 fallback（受预算约束），要么类型化错误，不静默画错。
+- [ ] `partial`（局部重绘）与 0003 damage 的一致性测试；`scratch` 复用与容量；
+      `target`/`BackendTarget`/target descriptor、`texture`、`glyph_run` 的数据契约。
+- [ ] `scene`/SceneOp（可保存/回放的绘制流）与 MIRX/2.5D 的关系；本 plan 只定义渲染侧契约，
+      帧动画/媒体放进 0019。
+- [ ] 离屏/纹理对象模型（与 0011 共享）：`OffscreenRender`/`WidgetTexture`/`Outputs`/
+      `paint_phase`/`render_system`；局部 bounds、scale、group opacity、合成顺序、容量、释放，
+      以及输出依赖（mirror/follow/temporal）和 damage 传播。
+- [ ] 0.62 实际渲染/效果能力条目：`Canvas`/`CanvasOp`、`Icon`/icons 资源、`DropShadow`/`DropGlow`、
+      `BackgroundBlur`、`TemporalMix`、`WidgetTransform`/`WidgetTransform3D`；逐项标出软件/后端
+      支持、预算与 fallback，未做的列入未验证。
+
 ## 退出条件
 
 - [ ] 软件渲染至少覆盖：AA 圆角/边框、渐变、图片（至少一种解码格式）、路径/矢量基础、
@@ -67,6 +90,9 @@ updated: "2026-12-18"
 - [ ] golden 与失败测试可在 host 重复；target 编译检查通过；内存/速度有测量表（或明确未测）。
 - [ ] 与 0003 的局部刷新测试仍然成立：修改单张图/颜色不改无关区域。
 - [ ] 资产 API/格式的决策记录与架构文档更新；明确不支持的矢量/效果/格式。
+- [ ] Renderer/Surface 边界有决策记录与最小可替换实现；`partial`/fallback、`scene`、
+      离屏/texture 有测试或明确未实现。
+- [ ] 0.62 的 Canvas/Icon/Shadow/Blur/Temporal/Transform 等有落位与支持矩阵，未实现的明确列出。
 
 ## 验证命令（目标）
 

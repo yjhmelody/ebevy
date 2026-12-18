@@ -52,6 +52,21 @@ locale/文案/字体回退。当前只有一个固定的 dark `Theme` 结构体�
 - [ ] 在目标 target 上编译通过；不新增默认 std/GPU 依赖。
 - [ ] 主题 token 列表/限制/API 示例写入 docs 与 crate README。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+- [ ] 从 token/主题扩到**样式层**：`Style`、`StyleSheet`、`StylePreset`、`Typography`、
+      `ClassList`（或等价物）的复用/组合/局部覆盖；与 0011 的 `Style`/`View` 契约共用，不各自实现。
+- [ ] 主题注册/来源与语义：`ThemeCatalog`、`ThemeSource`、`ThemeError`、`ColorTokenKey`、
+      `ThemedColor` 等能力——命名主题、注册/切换、缺失/非法 token 的可诊断行为。
+- [ ] 状态层解析：normal/hover/pressed/disabled/focus 的优先级、state 叠加与 token 解析缓存；
+      只触发 Paint，除非尺寸 token 变化导致 layout；与 `Dirty`/scope 语义一致。
+- [ ] 局部主题/scope 与主题热替换的失效边界；与 0011 的 `Dirty`/`mark_subtree_dirty` 规则一致。
+- [ ] 字体角色、图标角色（`Icon`）与 0008/0009 的对应；字体 fallback/主题换字体/换图标
+      的 damage 测试。仅“设计 token”不覆盖样式表/预设/排版角色。
+- [ ] `StyleSheetPlugin`/theme 注册在 Bevy 侧的插件 API（若实现）只属于 host/integration，
+      不把 Bevy 类型带进 `ebevy_widgets` 核心。
+
 ## 退出条件
 
 - [ ] 有一个可扩展的 token/主题模型，不再依赖固定 `Theme` 结构体。
@@ -59,6 +74,10 @@ locale/文案/字体回退。当前只有一个固定的 dark `Theme` 结构体�
 - [ ] 至少两种主题与两种 locale 的 golden/集成测试；缺 key/缺字体也有可观察行为。
 - [ ] 状态层与 i18n 的文法/语言支持边界明确，未支持项列入文档。
 - [ ] `just check` 通过；STATUS/计划更新。
+- [ ] 样式层（Style/StyleSheet/StylePreset/Typography）与主题 token 的分工有公开契约，
+      token-only 的实现是 v0 占位而非最终主题系统。
+- [ ] 状态层/主题切换/局部主题的 Paint-only 与失效测试覆盖 0.62 的样式层能力；未做的
+      StyleSheet 等列出。
 
 ## 验证命令（目标）
 

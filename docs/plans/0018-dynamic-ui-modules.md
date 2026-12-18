@@ -62,6 +62,20 @@ updated: "2026-12-18"
 - [ ] 预览/回滚/OTA 示例与安全文档；明确不保证真实设备安全性/不可信执行的边界。
 - [ ] 若最后决定不做：在 parity matrix 标注「有意的能力缺口」，不把它写成已实现。
 
+
+### E. 0.62 对照补遗（2026-12-18）
+
+- [ ] `schema` 模块（可选 `ebevy_schema` crate 或 feature）：widget/style/property/event/native API
+      descriptor 的统一描述、版本化与校验；Rust 类型是唯一来源，descriptor 仅供 preview/
+      动态模块/测试使用；不进入 core 默认依赖。
+- [ ] `Native API` 注册与调用边界：声明、版本、权限/能力、容量/时间预算；模块不得获得
+      任意闭包/宿主指针或直接访问 Surface/DMA；调用错误可诊断、不可静默越权。
+- [ ] `ModuleAsset` adapter：模块引用/挂载 0009 的字体、图片、矢量等资源；容量、生命周期、
+      静态校验与失败回退；与 MIRX/媒体格式的对接边界。
+- [ ] 动态模块与 `View`/`Style`/`Dirty` 契约：模块树只能映射 0011 的 View/Style/状态/失效，
+      不得绕过 0003 damage 或 0006 预算；未知 descriptor 的处理明确。
+- [ ] 与 0017 preview/registry 共用 metadata；与 0008 的 TextFlow/字体、0009 的资产格式对齐。
+
 ## 退出条件
 
 - [ ] 先有明确的范围/风险决策和威胁模型，再进入实现。
@@ -69,6 +83,7 @@ updated: "2026-12-18"
 - [ ] 验证器对恶意/损坏输入返回错误；模块执行有界；不得 panic/越界/越权原生调用。
 - [ ] 替换是原子的；旧 UI 在失败时保留；焦点/定时器/IME/资源清理有测试。
 - [ ] 目标 target 编译/内存/预算记录；未验证的平台/安全结论明确。
+- [ ] schema descriptor、Native API、ModuleAsset 有最小接口/示例，或明确标为未做；
 - [ ] 与 0003/0008/0011/0017 的既有测试不回归；`just check` 通过。
 
 ## 验证命令（目标）

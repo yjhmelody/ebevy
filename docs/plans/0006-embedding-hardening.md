@@ -41,6 +41,11 @@ updated: "2026-12-18"
       `take_paint_dirty`、draw list、Taffy 内部；标明每帧/首次分配的归属与生命周期。
 - [ ] 需要时引入测试用 allocation counter / scratch 复用；把测量结果写入 `STATUS` 或
       单独的 `docs/evidence/`，带 host/target、配置与样本数。
+- [ ] 0006 是容量预算的**唯一登记处**：`UiLimits`/配置入口与 [architecture 04](../architecture/04-mirui-062-alignment.md) §4
+      的 App/Host 统一；为 View 注册表、响应式图（signal/computed/effect/边）、离屏/输出、
+      glyph cache 等后续预算预留分类与命名（可先只文档化，未实现字段明确标未做）。
+- [ ] 0006 不另造一套 AppConfig；若 0016 需要扩展配置字段，走同一个 `UiLimits`/config
+      结构（或明确记录两层的分工与迁移）。
 
 ### B. Target 与资源证据
 
@@ -88,6 +93,7 @@ updated: "2026-12-18"
       数据；`flushed_bytes` 等计数有记录。
 - [ ] 真实板 gate 明确：要么有实板证据，要么在 STATUS 标成未验证（不能被模拟替代）。
 - [ ] `just check` 通过；文档与实现一致；计划状态同步。
+- [ ] `UiLimits`/配置入口与 0006 的 App 层归属一致；后续预算类别的登记表已文档化（未实现项不写成已有）。
 - [ ] 没有未测量的性能/内存数字被写成事实。
 
 ## 验证命令（目标）
